@@ -11,8 +11,18 @@ var rival: CharacterBody3D
 var teacher: Node3D
 var camera = Camera3D.new()
 var hud = CanvasLayer.new()
-var status = Label.new()
-var objective = Label.new()
+var overlay = preload("res://hud.gd").new()
+var motion = Vector3.ZERO
+var zoom = 5.0
+var arm_length = 5.0
+var camera_y = 0.0
+var climb_tilt = 0.0
+var climbing = false
+var water_step = false
+var flip = 0.0
+var visual_origin: Vector3
+var camera_probe = SphereShape3D.new()
+var objective = ""
 var target = Label3D.new()
 var gates = []
 var stage = 0
@@ -87,11 +97,10 @@ func _ready():
 	target.modulate = GOLD
 	target.font_size = 28
 	add_child(hud)
-	panel(status,Vector2(24,22),Vector2(320,100),BLUE)
-	panel(objective,Vector2(816,22),Vector2(440,100),GOLD)
-	var help = Label.new()
-	panel(help,Vector2(100,650),Vector2(1080,46),Color.WHITE)
-	help.text = "WASD  Mover    Shift  Correr    Espacio ×2  Saltar    J  Golpe    K  Rasengan    Q  Esquiva    C  Chakra    H  HUD    R  Reiniciar"
+	overlay.game = self
+	hud.add_child(overlay)
+	visual_origin = hero.get_child(1).position
+	camera_probe.radius = 0.18
 	if not OS.has_feature("web"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	reset()
 	active = true
@@ -122,20 +131,6 @@ func fighter(id,offset,angle):
 	model.position = -(model.transform.basis*offset)
 	return body
 
-func panel(label,pos,dimensions,tint):
-	hud.add_child(label)
-	label.position = pos
-	label.custom_minimum_size = dimensions
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_color_override("font_color",tint)
-	var bg = StyleBoxFlat.new()
-	bg.bg_color = Color("10192ee8")
-	bg.border_color = tint
-	bg.border_width_left = 4
-	bg.set_corner_radius_all(8)
-	label.add_theme_stylebox_override("normal",bg)
-
 func effect(pos,color,radius):
 	var ring = MeshInstance3D.new()
 	ring.mesh = TorusMesh.new()
@@ -160,7 +155,12 @@ func reset():
 	hurt = 0
 	landing = 0
 	last_hit = -1
+	motion = Vector3.ZERO
+	climbing = false
+	climb_tilt = 0.0
+	flip = 0.0
 	hero.position = spawn
+	camera_y = spawn.y
 	rival.position = arena
 	for body in [hero,rival]:
 		body.velocity = Vector3.ZERO
@@ -186,7 +186,11 @@ func _input(event):
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		yaw -= event.relative.x*0.003
 		pitch = clampf(pitch+event.relative.y*0.003,-0.18,1.1)
-	if event is InputEventMouseButton: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseButton and event.pressed:
+		match event.button_index:
+			MOUSE_BUTTON_WHEEL_UP: zoom = maxf(2.6,zoom-0.45)
+			MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(8.5,zoom+0.45)
+			MOUSE_BUTTON_LEFT: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	match event.keycode:
 		KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -194,15 +198,16 @@ func _input(event):
 			hud.visible = !hud.visible
 			target.visible = hud.visible
 		KEY_R: reset()
-		KEY_E:
+		KEY_F:
 			if phase == Phase.BRIEF and hero.position.distance_to(teacher.position)<4:
 				phase = Phase.RUN
 		KEY_SPACE:
 			if jumps < 2 and phase != Phase.LOST:
 				hero.velocity.y = 10
 				jumps += 1
-		KEY_Q:
-			if dodge <= 0 and chakra >= 15:
+				if jumps == 2: flip = 0.48
+		KEY_X:
+			if dodge <= 0 and chakra >= 15 and phase != Phase.LOST:
 				chakra -= 15
 				dodge = 0.8
 				pulse(hero.position,BLUE,1.6)
@@ -270,23 +275,52 @@ func duel(dt):
 func _physics_process(dt):
 	if not active: return
 	clock += dt
+	yaw += (int(Input.is_key_pressed(KEY_Q))-int(Input.is_key_pressed(KEY_E)))*dt*2.35
 	attack -= dt
 	dodge -= dt
 	var dir = Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized().rotated(Vector3.UP,yaw)
-	var speed = 11 if Input.is_key_pressed(KEY_SHIFT) else 6
+	var speed = 11 if Input.is_key_pressed(KEY_SHIFT) else 4.5
 	if Input.is_key_pressed(KEY_C):
 		chakra = minf(100,chakra+dt*32)
 		speed = 1
 	if dodge > 0.55:
 		speed = 17
 		if dir == Vector3.ZERO: dir = -hero.basis.z
-	elif attack <= 0: face(hero,dir)
+	elif attack <= 0 and dir != Vector3.ZERO:
+		hero.rotation.y = lerp_angle(hero.rotation.y,atan2(dir.x,dir.z),1.0-exp(-22*dt))
 	if phase == Phase.LOST: dir = Vector3.ZERO
 	var airborne = not hero.is_on_floor()
-	walk(hero,dir*speed,dt)
+	var accel = 88.0 if hero.is_on_floor() else 48.0
+	if dir.is_zero_approx() and hero.is_on_floor(): accel = 145.0
+	motion = motion.move_toward(dir*speed,accel*dt)
+	if dodge > 0.55 or phase == Phase.LOST: motion = dir*speed
+	var sprint = speed == 11 and dir != Vector3.ZERO and chakra > 0
+	climbing = sprint and hero.is_on_wall() and hero.get_wall_normal().dot(dir)<-0.6
+	if climbing:
+		hero.velocity.y = 7.0
+		chakra = maxf(0,chakra-16*dt)
+		jumps = 1
+	var pond = Vector2(hero.position.x-16,hero.position.z-73).length()<4.95
+	water_step = pond and sprint and hero.position.y<2.48 and hero.velocity.y<=0
+	if water_step:
+		hero.position.y = move_toward(hero.position.y,2.38,dt*4)
+		hero.velocity.y = 24*dt
+		chakra = maxf(0,chakra-10*dt)
+		jumps = 0
+	elif pond and hero.position.y < 2.3:
+		motion = motion.limit_length(2.6)
+	walk(hero,motion,dt)
+	var visual = hero.get_child(1)
+	flip = maxf(0,flip-dt) if not hero.is_on_floor() and not climbing else 0.0
+	var rotation_x = TAU*(1.0-flip/0.48) if flip>0 else 0.0
+	climb_tilt = lerpf(climb_tilt,-1.06 if climbing else 0.0,1.0-exp(-18*dt))
+	rotation_x += climb_tilt
+	visual.rotation.x = rotation_x
+	var center = Vector3.UP*0.9
+	visual.position = center+(visual_origin-center).rotated(Vector3.RIGHT,rotation_x)
 	if hero.is_on_floor(): jumps = 0
 	if airborne and hero.is_on_floor(): landing = 0.27
-	animate_hero(dir.length()*speed,dt)
+	animate_hero(hero.get_real_velocity().length(),dt)
 	if hero.position.y < -33: reset()
 	if phase in [Phase.RUN,Phase.FIGHT]: elapsed += dt
 	if phase == Phase.RUN and hero.position.distance_to(gates[stage].position)<2.5:
@@ -294,39 +328,46 @@ func _physics_process(dt):
 		stage += 1
 		if stage == gates.size(): phase = Phase.FIGHT
 	if phase == Phase.FIGHT: duel(dt)
-	var focus = hero.position+Vector3.UP*1.45
-	var end = focus+Vector3(0,sin(pitch),cos(pitch)).rotated(Vector3.UP,yaw)*5
-	var query = PhysicsRayQueryParameters3D.create(focus,end,1)
-	var hit = get_world_3d().direct_space_state.intersect_ray(query)
-	camera.position = end if !hit else hit.position.lerp(focus,0.08)
-	if camera.position.distance_to(focus)>0.01: camera.look_at(focus)
+	camera_y = lerpf(camera_y,hero.position.y,1.0-exp(-13*dt))
+	var focus = Vector3(hero.position.x,camera_y+1.45,hero.position.z)
+	var axis = Vector3(0,sin(pitch),cos(pitch)).rotated(Vector3.UP,yaw)
+	var probe = PhysicsShapeQueryParameters3D.new()
+	probe.shape = camera_probe
+	probe.transform = Transform3D(Basis.IDENTITY,focus)
+	probe.motion = axis*zoom
+	probe.collision_mask = 1
+	var limit = get_world_3d().direct_space_state.cast_motion(probe)[0]*zoom
+	arm_length = minf(limit,lerpf(arm_length,limit,1.0-exp(-8*dt)))
+	camera.position = focus+axis*maxf(0.12,arm_length)
+	camera.look_at(focus)
+	camera.fov = lerpf(camera.fov,79 if sprint else 70,1.0-exp(-5*dt))
 	update_ui()
 
 func update_ui():
 	for i in gates.size(): gates[i].visible = phase == Phase.RUN and stage == i
-	status.text = "NARUTO    /    KONOHA     •     β 02\nVida   %d      Chakra   %d\nTiempo   %.1f s      Récord   %.1f s" % [hp,chakra,elapsed,best]
+	overlay.queue_redraw()
 	target.modulate = GOLD
 	target.position = teacher.position+Vector3.UP*1.4
 	target.text = "KAKASHI"
 	match phase:
 		Phase.BRIEF:
-			objective.text = "RANGO D    /    La ruta de los sellos\nAcércate a Kakashi y pulsa E"
+			objective = "Habla con Kakashi  [F]"
 		Phase.RUN:
 			target.position = gates[stage].position+Vector3.UP*1.8
 			target.text = "SELLO  %d" % (stage+1)
-			objective.text = "Cruza los tres aros dorados    %d / 3\nDespués, vence a Sasuke" % stage
+			objective = "Cruza los aros dorados     %d / 3" % stage
 		Phase.FIGHT:
 			target.position = rival.position+Vector3.UP*2.4
 			target.text = "¡ESQUIVA!" if windup>0 else "SASUKE"
 			target.modulate = RED
-			objective.text = "DUELO    /    Sasuke   %d PV\nK   Rasengan  −35     Q   Esquiva  −15" % enemy
+			objective = "Derrota a Sasuke    •    %d PV" % enemy
 		Phase.WON,Phase.LOST:
 			target.text = ""
-			objective.text = ("MISIÓN CUMPLIDA" if phase == Phase.WON else "DERROTA") + "\nR   Repetir el reto"
+			objective = ("MISIÓN CUMPLIDA" if phase == Phase.WON else "DERROTA") + "\nR   Repetir el reto"
 	if target.text != "":
 		var diff = target.position-hero.position
 		var bearing = wrapf(atan2(diff.x,-diff.z)+yaw,-PI,PI)
-		objective.text += "\n%s   %d m" % [("Izquierda" if bearing<0 else "Derecha") if abs(bearing)>0.25 else "Frente",diff.length()]
+		objective += "\n%s   %d m" % [("Izquierda" if bearing<0 else "Derecha") if abs(bearing)>0.25 else "Frente",diff.length()]
 
 # Blender timeline, in frames at 24 fps. One separator frame between clips.
 const CLIPS = {
@@ -396,11 +437,15 @@ func animate_hero(speed,dt):
 	elif hurt > 0: id = "hurt"
 	elif dodge > 0.55: id = "evade"
 	elif attack > 0: id = move_name
+	elif climbing or water_step: id = "run"
 	elif not hero.is_on_floor(): id = "jump"
 	elif landing > 0: id = "land"
 	elif Input.is_key_pressed(KEY_C): id = "charge"
 	elif speed > 7: id = "run"
-	elif speed > 0: id = "walk"
+	elif speed > 0.15: id = "walk"
+	animator.speed_scale = 1.0
+	if id == "walk": animator.speed_scale = clampf(speed/3.3,0.52,1.45)
+	if id == "run": animator.speed_scale = clampf(speed/8.2,0.82,1.4)
 	orb.visible = id == "rasengan"
 	if orb.visible:
 		orb.rotate_z(dt*16)

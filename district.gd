@@ -218,6 +218,7 @@ func build():
 		block(Vector3(47.6,0.5,60-j),Vector3(0.5,1,4),"907c69")
 		if abs(j)>5:
 			block(Vector3(j,0.5,101.6),Vector3(4,1,0.5),"907c69")
+	pond()
 	flush()
 
 func ramp(center,angles,size):
@@ -230,3 +231,15 @@ func ramp(center,angles,size):
 	shape.shape.size = size
 	slope.add_child(shape)
 	part(center,size,"d6af7e",cube,angles)
+
+func pond():
+	var center = Vector3(16,0,73)
+	part(center+Vector3.UP*0.17,Vector3(10.2,0.34,10.2),"256972",round_mesh)
+	part(center+Vector3.UP*0.35,Vector3(9.96,0.025,9.96),"39b8bf",round_mesh)
+	for i in 32:
+		var p = center+Vector3(cos(TAU*i/32)*5,0.08,sin(TAU*i/32)*5)
+		part(p,Vector3(1.2,0.58,0.96),"8e8d75",crown)
+	for i in 18:
+		var a = i*2.4
+		var p = center+Vector3(cos(a),0,sin(a))*rng.randf_range(0.6,4.2)
+		part(p+Vector3.UP*0.37,Vector3(0.62,0.012,0.04),"91ebdc")
