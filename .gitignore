@@ -4,4 +4,6 @@ assets/**/*_[0-9]*.png
 assets/**/*_[0-9]*.jpg
 ui/*.svg.import
 
+build/
 !assets/characters/runner.glb.import
+!assets/characters/sasuke_anim.glb.import

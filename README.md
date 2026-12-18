@@ -1,30 +1,30 @@
 # Naruto Storm · Mundo abierto en Godot 4
 
-**[Jugar la Beta 04](https://thewason3.github.io/naruto-storm-open-world/) · [Código de desarrollo](https://github.com/thewason3/naruto-storm-open-world/tree/konoha-beta-1) · [Descargar proyecto ZIP](https://github.com/thewason3/naruto-storm-open-world/archive/refs/heads/konoha-beta-1.zip) · [Controles](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/CONTROLES.md)**
+**[Jugar la Beta 05](https://thewason3.github.io/naruto-storm-open-world/) · [Código de desarrollo](https://github.com/thewason3/naruto-storm-open-world/tree/konoha-beta-1) · [Descargar proyecto ZIP](https://github.com/thewason3/naruto-storm-open-world/archive/refs/heads/konoha-beta-1.zip) · [Controles](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/CONTROLES.md)**
 
 Juego 3D para un jugador, pensado para explorar Konoha, grabar videos y crear retos personalizados en PC. La referencia de combate es la agilidad de Ultimate Ninja Storm. La versión web sirve para probar cada entrega.
 
-> **Para continuar el desarrollo, parte de `konoha-beta-1`.** A fecha de la Beta 04, `main` contiene la primera beta. La rama `gh-pages` contiene la exportación web. Edita el proyecto Godot en la rama de desarrollo y conserva los GLB originales.
+> **Para continuar el desarrollo, parte de `konoha-beta-1`.** A fecha de la Beta 05, `main` contiene la primera beta. La rama `gh-pages` contiene la exportación web. Edita el proyecto Godot en la rama de desarrollo y conserva los GLB originales.
 
 ![Vista desde las pasarelas de Konoha](https://raw.githubusercontent.com/thewason3/naruto-storm-open-world/konoha-beta-1/docs/tejados04.png)
 
 ## Probar el juego en dos minutos
 
 1. Haz clic en la ventana del juego. Muévete con **WASD**, gira con **Q / E** o el ratón y ajusta el zoom con la rueda.
-2. Pulsa **F** junto a Kakashi, cruza los tres aros y derrota a Sasuke. Encadena golpes con **J**, lanza Rasengan con **K**, esquiva con **X** y mantén **C** para recargar chakra.
-3. Mantén **Shift + W** contra la pared lateral de una entrada para subir al tejado. Pulsa **Espacio** dos veces para saltar y dar una voltereta.
-4. **M** abre el mapa, **N** adelanta medio ciclo de luz, **H** oculta la interfaz para grabar y **R** reinicia el reto.
+2. Pulsa **F** junto a Kakashi, cruza los tres aros y enfrenta a Sasuke. Fija objetivo con **Tab**, encadena combos terrestres y aéreos con **J**, lanza al rival y persíguelo en el aire con **L**, lanza Rasengan con **K**, arroja kunais/shurikens con **I**, usa Chakra Dash con **U**, bloquea con **V / Clic derecho**, sustitúyete con troncos con **Z**, esquiva con **X** y mantén **C** para recargar chakra.
+3. Cambia la dificultad de la IA con **1 / 2 / 3** (Genin / Chunin / Jonin) y alterna combate **1v1 / 1v3** con **G**.
+4. Mantén **Shift + W** contra la pared lateral de una entrada para subir al tejado. Pulsa **Espacio** dos veces para saltar y dar una voltereta. **M** abre el mapa, **N** adelanta medio ciclo de luz, **H** oculta la interfaz para grabar y **R** reinicia el reto.
 
-[Mapa](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/mapa04.png) · [Interior de Ichiraku](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/ichiraku04.png) · [Posturas de Naruto](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/posturas.png) · [Documento de diseño](docs/GDD_NARUTO_STORM_OPEN_WORLD.md)
+[Combate Beta 05](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/combate05.png) · [Mapa](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/mapa04.png) · [Interior de Ichiraku](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/ichiraku04.png) · [Posturas de Naruto](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/posturas.png) · [Documento de diseño](docs/GDD_NARUTO_STORM_OPEN_WORLD.md)
 
-## Estado de la Beta 04
+## Estado de la Beta 05 (Fase 3 · Combate completada)
 
-- **Movimiento.** Naruto tiene animaciones propias, rostro neutro, cámara orbital, doble salto, carrera por paredes y troncos, y desplazamiento con chakra por el agua.
+- **Movimiento.** Naruto conserva sus animaciones propias, rostro neutro, cámara orbital, doble salto, carrera por paredes y troncos, y desplazamiento con chakra por el agua; se añadieron animaciones de bloqueo, lanzamiento, golpe aéreo, lanzamiento de kunai y recuperación tras caída.
 - **Aldea.** Hay 59 edificios con planta baja accesible, 44 pasarelas entre tejados, cinco puentes sobre el río, mapa y ciclo de luz de 12 minutos. El relieve del GLB sirve de fondo. Las plantas superiores siguen cerradas.
-- **Combate.** Hay una misión cronometrada, un rival con persecución y ataque anunciado, combo de tres golpes, Rasengan y esquiva. La mejor marca dura la sesión. Kakashi y Sasuke aún necesitan animaciones propias.
-- **Interfaz.** Vida, chakra, objetivo, iconos con teclas, costes y tiempos de recuperación. El juego se controla con teclado y ratón.
+- **Combate (Fase 3 completa).** Fijación de objetivo (**Tab**) con cámara dinámica, daño sincronizado a los fotogramas de impacto, bloqueo por paredes, animaciones esqueléticas propias de Sasuke hechas en Blender (`sasuke_anim.glb`), combos terrestres y aéreos, lanzamiento y persecución aérea (**L**), bloqueo y ruptura de defensa (**V**), sustitución con 4 troncos (**Z**), Chakra Dash (**U**), kunais/shurikens 3D (**I**), esquiva direccional (**X**), IA con 3 dificultades (**1/2/3**) y modo multi-enemigo **1v3** (**G**), partículas, sacudida de cámara y efectos sonoros originales.
+- **Interfaz.** Vida, chakra, barra de defensa, 4 indicadores de troncos, barras flotantes 3D de enemigos, dificultad de IA, objetivo y barra RPG de 10 habilidades con iconos, costes y enfriamientos.
 
-Referencias para comparar cambios en GitHub: [código Beta 04](https://github.com/thewason3/naruto-storm-open-world/commit/b006e1f) y [exportación publicada](https://github.com/thewason3/naruto-storm-open-world/commit/55ce855).
+Referencias anteriores: [código Beta 04](https://github.com/thewason3/naruto-storm-open-world/commit/b006e1f) y [exportación Beta 04](https://github.com/thewason3/naruto-storm-open-world/commit/55ce855).
 
 ## Plan de desarrollo — Naruto Mundo Abierto
 
@@ -34,7 +34,7 @@ Vamos a trabajar por fases, aprovechando los GLB aportados y evitando gastar cr�
 
 **Cómo leer el plan.** Una casilla marcada indica una función implementada. Una casilla abierta con 🟡 indica trabajo parcial y explica qué falta. Las demás casillas abiertas están pendientes. En las tablas, ✅ significa hecho, 🟡 parcial y ⬜ pendiente.
 
-**Punto de continuación: fase 3, Beta 05.1.** Empezar por [el duelo contra Sasuke](#primera-tarea-recomendada-para-el-siguiente-agente). Las fases 1 y 2 tienen entregas jugables. Sus pendientes de pulido se mantienen abiertos.
+**Punto de continuación: fase 4, Beta 06.** La fase 3 (Betas 05.1 a 05.4) quedó completada y validada con `check_motion.gd`, `check_village.gd` y `check_combat.gd`. Las fases 1 y 2 conservan sus pendientes de pulido abiertos.
 
 ### Fase 1 — Pulir a Naruto
 
@@ -75,16 +75,16 @@ Utilizar el GLB actual como referencia para remodelar la aldea progresivamente.
 
 ### Fase 3 — Sistema de combate
 
-- [ ] Fijación de enemigos.
-- [ ] 🟡 Combos terrestres y aéreos. **J** encadena dos puñetazos y una patada. Faltan lanzamientos, seguimiento y combos en el aire.
-- [ ] Bloqueo y ruptura de defensa.
-- [ ] Sustitución mediante troncos. Actualmente **X** ejecuta una esquiva.
-- [ ] Desplazamiento rápido con chakra dirigido hacia el adversario.
-- [ ] Lanzamiento de kunais y shurikens. El modelo del kunai está en `assets/props/`.
-- [ ] 🟡 Golpes con impacto, retroceso y derribo. Hay daño y efectos visuales. Falta sincronizar el contacto, comprobar obstáculos y aplicar reacción física al rival.
-- [ ] Combate contra varios enemigos.
-- [ ] 🟡 Inteligencia artificial con diferentes dificultades. Sasuke persigue, avisa y ataca. Falta graduar dificultad, defensa y toma de decisiones.
-- [ ] Cámara dinámica durante los enfrentamientos.
+- [x] Fijación de enemigos (**Tab** fija, cambia y libera objetivo con aro visual 3D).
+- [x] Combos terrestres y aéreos (**J** encadena combos en suelo y aire; **L** lanza al aire y ejecuta persecución aérea).
+- [x] Bloqueo y ruptura de defensa (**V / Clic derecho** con escudo de chakra, barra de defensa y ruptura con aturdimiento).
+- [x] Sustitución mediante troncos (**Z** usa hasta 4 troncos recargables con humo y teletransporte detrás del atacante; **X** mantiene la esquiva direccional).
+- [x] Desplazamiento rápido con chakra dirigido hacia el adversario (**U**, Chakra Dash con cancelación de combos).
+- [x] Lanzamiento de kunais y shurikens (**I** alterna `kunai_naruto.glb` y shuriken giratorio con colisión contra paredes).
+- [x] Golpes con impacto, retroceso y derribo (daño sincronizado con la animación, comprobación de obstáculos, reacciones físicas y recuperación con **Espacio**).
+- [x] Combate contra varios enemigos (**G** alterna duelo 1v1 y combate coordinado 1v3).
+- [x] Inteligencia artificial con diferentes dificultades (**1** Genin, **2** Chunin, **3** Jonin; gestiona chakra, bloqueo, esquiva, sustitución y rodeo de edificios).
+- [x] Cámara dinámica durante los enfrentamientos (encuadre dinámico al fijar objetivo, transición fluida y sacudida en golpes fuertes).
 
 **Resultado esperado:** enfrentamientos fluidos, estratégicos y entretenidos para grabar.
 
@@ -93,17 +93,17 @@ Utilizar el GLB actual como referencia para remodelar la aldea progresivamente.
 | Sistema | Funcionamiento previsto | Estado |
 | --- | --- | --- |
 | Chakra | Consumo, recuperación y agotamiento | 🟡 Hay costes, recarga con C y límites por energía disponible. Falta definir el estado de agotamiento. |
-| Taijutsu | Combate físico y combos | 🟡 Combo básico disponible. Falta completar el sistema de la fase 3. |
-| Ninjutsu | Técnicas especiales con coste de chakra | 🟡 Rasengan disponible. Faltan las demás técnicas y sus condiciones. |
+| Taijutsu | Combate físico y combos | ✅ Combos terrestres, aéreos, lanzamiento, persecución aérea, derribo y recuperación implementados en la fase 3. |
+| Ninjutsu | Técnicas especiales con coste de chakra | 🟡 Rasengan disponible con impacto sincronizado y partículas. Faltan las demás técnicas y sus condiciones. |
 | Genjutsu | Ilusiones y alteraciones temporales | ⬜ Pendiente |
-| Sustitución | Usos limitados y recuperación | ⬜ Pendiente |
+| Sustitución | Usos limitados y recuperación | ✅ 4 troncos recargables con Kawarimi implementados en la fase 3 (**Z**). |
 | Afinidades elementales | Ventajas y desventajas entre elementos | ⬜ Pendiente |
 | Transformaciones | Poder temporal con condiciones y límites | ⬜ Pendiente |
 | Sellos manuales | Animaciones y tiempos de ejecución | ⬜ Pendiente |
 
 #### Primeras habilidades de Naruto
 
-- [x] Rasengan. **K** consume 35 de chakra y activa la esfera en la mano. El ajuste del impacto pertenece a la fase 3.
+- [x] Rasengan. **K** consume 35 de chakra, activa la esfera en la mano y aplica impacto sincronizado con derribo y bloqueo por paredes.
 - [ ] Clones de sombra con inteligencia artificial.
 - [ ] Rasengan gigante.
 - [ ] Rasenshuriken.
@@ -116,8 +116,8 @@ Aprovecharemos los modelos ya entregados, preparando sus esqueletos, animaciones
 
 | Personaje | Función inicial | Estado |
 | --- | --- | --- |
-| Naruto | Protagonista jugable | ✅ Controlable y animado. Rostro neutro y textura renovada. |
-| Sasuke | Rival y personaje jugable | 🟡 Rival del duelo. Faltan animaciones propias, técnicas y selección como jugador. |
+| Naruto | Protagonista jugable | ✅ Controlable y animado. Rostro neutro, textura renovada y clips de combate avanzado. |
+| Sasuke | Rival y personaje jugable | 🟡 Rival con animaciones esqueléticas propias hechas en Blender (`sasuke_anim.glb`), IA graduable y Chidori. Falta selección como personaje jugable. |
 | Kakashi | Maestro y entrenador | 🟡 Inicia el reto con F. Faltan animaciones, lecciones y entrenamiento. |
 | Jiraiya | Maestro de técnicas avanzadas | ⬜ GLB disponible. Falta integrarlo. |
 | Tsunade | Hokage y asignación de misiones | ⬜ GLB disponible. Falta integrarla. |
@@ -194,13 +194,13 @@ Estos retos sirven para orientar el diseño del modo creador. Siguen pendientes 
 
 - [ ] 🟡 Estética anime mediante cel shading. Hay materiales estilizados. Falta unificar el sombreado por bandas del entorno y los personajes.
 - [ ] 🟡 Contornos de personajes. Algunos modelos incluyen mallas de contorno. Falta uniformar su grosor y visibilidad.
-- [ ] 🟡 Efectos de chakra y partículas. Se ven la esfera del Rasengan y pulsos de impacto. Falta ampliar las partículas y los efectos de carga.
-- [ ] Sonidos ambientales y de combate.
-- [ ] 🟡 Interfaz profesional. Hay barras de vida y chakra, seis iconos, atajos, costes, recuperación, objetivos y mapa. Falta revisar legibilidad y escalado en distintas resoluciones.
+- [ ] 🟡 Efectos de chakra y partículas. Se añadieron partículas de impacto, carga de chakra, polvo al correr/aterrizar, ruptura de defensa y humo/tronco de sustitución (`vfx.gd`). Falta ampliar técnicas elementales en la fase 4.
+- [ ] 🟡 Sonidos ambientales y de combate. Se añadieron efectos sonoros procedurales originales de combate (`audio_fx.gd`). Faltan sonidos ambientales de la aldea.
+- [ ] 🟡 Interfaz profesional. Hay barras de vida, chakra, defensa, 4 troncos, indicadores 3D de enemigos, 10 iconos RPG con atajos/costes/enfriamientos, dificultad IA y mapa. Falta revisar escalado en resoluciones ultrapanorámicas.
 - [ ] Menú principal y configuración gráfica.
 - [ ] Optimización para mantener 60 FPS en equipos compatibles. Medir en PC y navegador, en calles, interiores, tejados y combates.
 - [ ] Ejecutable de Windows.
-- [ ] 🟡 Versión web optimizada para pruebas rápidas. La Beta 04 está publicada. Faltan un perfil de exportación reproducible y mediciones de carga y rendimiento.
+- [x] Versión web optimizada para pruebas rápidas. Se versionó `export_presets.cfg` sin hilos (compatible con GitHub Pages) y la Beta 05 está publicada (`index.pck` de 27 MB).
 
 ## Orden de las próximas versiones
 
@@ -210,8 +210,8 @@ Estos retos sirven para orientar el diseño del modo creador. Siguen pendientes 
 | Beta 02 | Primeras animaciones y distrito central | ✅ Entregada y ampliada en versiones posteriores |
 | Beta 03 | Movimiento, físicas y cámara | ✅ Entregada. La 03.1 añadió ajustes de postura, rostro y zancada. |
 | Beta 04 | Reconstrucción de Konoha | 🟡 Publicada con los pendientes de la fase 2 |
-| Beta 05 | Combate avanzado | 🟡 Próxima entrega. Partir del duelo existente. |
-| Beta 06 | Jutsus y transformaciones | ⬜ Pendiente |
+| Beta 05 | Combate avanzado (Fase 3 · Betas 05.1 a 05.4) | ✅ Entregada y validada con pruebas automáticas y captura visual |
+| Beta 06 | Jutsus y transformaciones | 🟡 Próxima entrega (Fase 4). Partir de la Beta 05. |
 | Beta 07 | Personajes e inteligencia artificial | ⬜ Pendiente |
 | Beta 08 | Misiones y progresión | ⬜ Pendiente |
 | Beta 09 | Expansión del mundo | ⬜ Pendiente |
@@ -228,39 +228,40 @@ Estos retos sirven para orientar el diseño del modo creador. Siguen pendientes 
 6. Entregar una versión jugable por cada fase.
 7. Priorizar la versión local para PC y utilizar GitHub Pages para pruebas rápidas.
 
-El orden original priorizó el control de Naruto en la Beta 03 y después la reconstrucción de Konoha en la Beta 04. Al terminar cada entrega, actualizar las casillas, enlazar las pruebas y dejar la siguiente tarea concreta.
+El orden original priorizó el control de Naruto en la Beta 03, la reconstrucción de Konoha en la Beta 04 y el sistema de combate completo en la Beta 05. Al terminar cada entrega, actualizar las casillas, enlazar las pruebas y dejar la siguiente tarea concreta.
 
 ## Primera tarea recomendada para el siguiente agente
 
-**Beta 05.1 · Hacer que el duelo contra Sasuke sea fiable.** El método `strike()` de `game.gd` aplica daño al pulsar la tecla según la distancia. Esto permite que un ataque alcance a un rival detrás de una pared y que el daño llegue antes del contacto visual.
+**Beta 06.1 · Fase 4: Jutsus y reglas del universo.** Con la fase 3 completada y estable:
 
-1. Separar inicio, instante de impacto y recuperación. Comprobar alcance, dirección y obstáculos en el instante de impacto. Aplicar daño una sola vez por golpe.
-2. Añadir fijación de objetivo con una tecla libre, por ejemplo **Tab**. Conservar **Q / E** para la cámara. Liberar el objetivo al perderlo, ganar, morir o reiniciar.
-3. Mantener los valores actuales durante la primera prueba para aislar regresiones. El golpe normal causa 12 de daño a menos de 2,7 m. Rasengan causa 34 a menos de 5 m y cuesta 35 de chakra. La esquiva cuesta 15.
-4. Añadir una prueba de combate reproducible en `tools/`. Cubrir un blanco en alcance, otro detrás de una pared, chakra insuficiente, esquiva, victoria, derrota y reinicio. Comprobar también que el jugador pueda completar la misión desde Kakashi.
-
-**Criterio de entrega:** el impacto coincide con la animación, una pared bloquea el daño y reiniciar deja al jugador libre de objetivos y ataques pendientes. Después se puede ampliar la defensa y el combate aéreo.
+1. Definir el estado de agotamiento de chakra (cuando llega a 0) y añadir sellos manuales con tiempos de ejecución.
+2. Implementar los **Clones de Sombra (Kage Bunshin)** de Naruto con IA aliada que ataque y distraiga enemigos, reutilizando `runner.glb`.
+3. Añadir **Rasengan Gigante** y **Rasenshuriken** con costes, enfriamientos y efectos visuales propios, más el primer estado de transformación (**Modo Sabio** o manto de **Kurama**).
+4. Ampliar `tools/check_combat.gd` (o añadir `tools/check_jutsus.gd`) para validar agotamiento de chakra, clones aliados y transformaciones.
 
 ## Continuar desde el repositorio
 
-En una copia limpia, revisa el estado antes de cambiar de rama. Si ya trabajas sobre la Beta 04 o una versión posterior, conserva los cambios locales y comprueba el historial antes de actualizar.
+En una copia limpia, revisa el estado antes de cambiar de rama. Si ya trabajas sobre la Beta 05 o una versión posterior, conserva los cambios locales y comprueba el historial antes de actualizar.
 
 ```bash
 git status --short --branch
 git fetch origin refs/heads/konoha-beta-1:refs/remotes/origin/konoha-beta-1
-git switch -c fase3-combate origin/konoha-beta-1
+git switch -c fase4-jutsus origin/konoha-beta-1
 ```
 
-Usa un nombre nuevo si esa rama ya existe. Abre `project.godot` en Godot 4, espera la importación y pulsa **F5**. La Beta 04 se probó con **Godot 4.7.2** en modo de compatibilidad. Blender 4.3 y Python 3 solo hacen falta para regenerar las animaciones.
+Usa un nombre nuevo si esa rama ya existe. Abre `project.godot` en Godot 4, espera la importación y pulsa **F5**. La Beta 05 se probó con **Godot 4.7.2** en modo de compatibilidad. Blender 4.x y Python 3 solo hacen falta para regenerar las animaciones.
 
 | Archivo o directorio | Responsabilidad |
 | --- | --- |
-| `main.tscn`, `game.gd` | Escena de inicio, movimiento, cámara, personajes, misión, combate y luz. |
+| `main.tscn`, `game.gd` | Escena de inicio, movimiento, cámara dinámica, personajes, misión, combate y luz. |
+| `enemy_ai.gd` | Luchadores enemigos (Sasuke y ninjas adicionales), animaciones esqueléticas, IA por dificultad, bloqueo/sustitución y rodeo de obstáculos. |
+| `vfx.gd`, `audio_fx.gd` | Partículas de impacto/chakra/polvo, tronco de sustitución, proyectiles kunai/shuriken y efectos sonoros procedurales Web-safe. |
 | `district.gd` | Construcción de la aldea, interiores, colisiones, puentes y pasarelas. |
-| `hud.gd`, `ui/` | Interfaz, mapa e iconos. Actualizar también `docs/CONTROLES.md` si cambian las teclas. |
-| `assets/characters/` | Modelos de personajes. `runner.glb` es la versión animada y `neutral.png` se aplica al rostro desde Godot. |
-| `assets/world/`, `assets/props/` | Escenarios y objetos aportados. Algunos GLB siguen pendientes de integración. |
-| [Guía de Blender](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/tools/README.md) | Regeneración mediante `tools/motion.py` y `tools/bind.py`. Conservar la importación a 24 fps y sincronizar `CLIPS` con la línea de tiempo. |
+| `hud.gd`, `ui/` | Interfaz RPG (10 habilidades, defensa, 4 troncos, dificultad IA), mapa e iconos. Actualizar también `docs/CONTROLES.md` si cambian las teclas. |
+| `assets/characters/` | Modelos de personajes. `runner.glb` (Naruto) y `sasuke_anim.glb` (Sasuke) son las versiones animadas; `neutral.png` se aplica al rostro de Naruto. |
+| `assets/world/`, `assets/props/` | Escenarios y objetos aportados (`kunai_naruto.glb` integrado en combate). Algunos GLB siguen pendientes de integración. |
+| `export_presets.cfg` | Perfil reproducible de exportación Web sin hilos para GitHub Pages. |
+| [Guía de Blender](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/tools/README.md) | Regeneración mediante `tools/motion.py`/`tools/bind.py` (Naruto) y `tools/sasuke_motion.py`/`tools/bind_sasuke.py` (Sasuke). Conservar la importación a 24 fps. |
 
 ### Pruebas y publicación
 
@@ -270,10 +271,11 @@ Ejecuta desde la raíz de la rama de desarrollo. Si el ejecutable se llama `godo
 godot4 --headless --import
 godot4 --headless --fixed-fps 60 -s tools/check_motion.gd
 godot4 --headless --fixed-fps 60 -s tools/check_village.gd
+godot4 --headless --fixed-fps 60 -s tools/check_combat.gd
 ```
 
-La primera prueba revisa la postura y la desviación del pie de apoyo. La segunda comprueba las entradas, salidas, pasarelas y cruces del río. Ambas pasaron en la Beta 04. Complementarlas con una revisión visual de perfil, desde un tejado y al entrar en Ichiraku. Las pruebas físicas por sí solas no detectan si un panel tapa la cámara.
+La primera prueba revisa la postura y la desviación del pie de apoyo. La segunda comprueba las entradas, salidas, pasarelas y cruces del río. La tercera valida todo el sistema de combate de la fase 3 (sincronización de impacto, bloqueo por paredes, fijación, guardia/ruptura, sustitución, lanzamiento aéreo, Chakra Dash, kunais, modo 1v3, victoria, derrota y reinicio). Las tres pasaron en la Beta 05 con 0 fallos.
 
-- **Mejora técnica pendiente:** guardar un perfil de exportación web reproducible. La Beta 04 se exportó fuera del repositorio con la plantilla Web de Godot sin hilos. Falta versionar `export_presets.cfg`. Evitar rutas absolutas de una máquina concreta.
+- Para exportar la versión web sin hilos: `godot4 --headless --export-release "Web" build/web/index.html`.
 - Para publicar, probar la exportación por HTTP, mantener separados el código y los archivos generados, y comprobar que GitHub Pages indique `built` para el commit correcto de `gh-pages`.
 - Trabajar en entregas pequeñas. Registrar qué se probó, las limitaciones y el siguiente paso. Conservar las versiones anteriores y evitar regenerar recursos que no cambiaron.

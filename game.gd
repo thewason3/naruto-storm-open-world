@@ -12,6 +12,13 @@ var teacher: Node3D
 var camera = Camera3D.new()
 var hud = CanvasLayer.new()
 var overlay = preload("res://hud.gd").new()
+var vfx: CombatVFX = preload("res://vfx.gd").new()
+var sfx: CombatAudio = preload("res://audio_fx.gd").new()
+var enemies: Array = []
+var locked_enemy = null
+var lock_ring: MeshInstance3D
+var hero_guard_shield: MeshInstance3D
+
 var motion = Vector3.ZERO
 var zoom = 5.0
 var arm_length = 5.0
@@ -37,11 +44,53 @@ var attack = 0.0
 var windup = 0.0
 var recovery = 0.0
 var dodge = 0.0
+var dodge_dir = Vector3.ZERO
 var jumps = 0
 var active = false
 var spawn: Vector3
 var arena: Vector3
 var clock = 0.0
+
+# Phase 3 Combat state (Naruto)
+var guard_hp = 100.0
+var guard_broken = 0.0
+var guarding = false
+var subs = 4
+var max_subs = 4
+var sub_regen = 0.0
+var sub_invuln = 0.0
+var chakra_dash_t = 0.0
+var chakra_dash_dir = Vector3.ZERO
+var air_chase_t = 0.0
+var air_combo = 0
+var kunai_cd = 0.0
+var kunai_toggle = false
+var knockdown_t = 0.0
+var getup_t = 0.0
+var knock_vel = Vector3.ZERO
+var last_attacker = null
+
+# Synchronized attack window (Beta 05.1)
+var atk_dur = 0.0
+var atk_hit_at = 0.0
+var atk_hit_done = true
+var atk_dmg = 12
+var atk_reach = 2.7
+var atk_knock = 3.5
+var atk_launch = 0.0
+var atk_heavy = false
+var atk_special = false
+var atk_is_throw = false
+var atk_hit_set := {}
+
+# AI difficulty & multi-enemy challenge (Beta 05.3)
+var ai_difficulty = 1 # 0=Genin, 1=Chunin, 2=Jonin
+var multi_enemy = false
+var combat_blend = 0.0
+var shake_t = 0.0
+var shake_amp = 0.0
+var step_dust_t = 0.0
+var charge_sfx_t = 0.0
 
 var district
 var map_open = false
@@ -49,13 +98,13 @@ var sun = DirectionalLight3D.new()
 var daylight = 0.0
 var light_tick = -1
 var zone = ""
-var light_cell = Vector2i(-99,-99)
+var light_cell = Vector2i(-99, -99)
 
 func _ready():
 	var village = load("res://assets/world/naruto_hiddenly_village(1).glb").instantiate()
 	add_child(village)
-	village.scale = Vector3(112,132,112)
-	village.position = Vector3(-315,-14,344)
+	village.scale = Vector3(112, 132, 112)
+	village.position = Vector3(-315, -14, 344)
 	# Keep the mountain relief from the reference, clearing the rebuilt city footprint.
 	var cliff = Shader.new()
 	cliff.code = """
@@ -69,14 +118,17 @@ func _ready():
 		ALBEDO = texture(atlas,UV).rgb;
 	}
 	"""
-	for mesh in village.find_children("*","MeshInstance3D"):
+	for mesh in village.find_children("*", "MeshInstance3D"):
 		var terrain = ShaderMaterial.new()
 		terrain.shader = cliff
-		terrain.set_shader_parameter("atlas",mesh.get_active_material(0).albedo_texture)
+		terrain.set_shader_parameter("atlas", mesh.get_active_material(0).albedo_texture)
 		mesh.material_override = terrain
 	district = preload("res://district.gd").new()
 	add_child(district)
 	district.build()
+	add_child(vfx)
+	add_child(sfx)
+
 	var env = Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = Sky.new()
@@ -95,23 +147,28 @@ func _ready():
 	camera.environment = env
 	add_child(camera)
 
-	sun.rotation_degrees = Vector3(-47,-32,0)
+	sun.rotation_degrees = Vector3(-47, -32, 0)
 	sun.light_energy = 0.61
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 50
 	add_child(sun)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	spawn = ground(0,60)
-	arena = ground(14,54)
+	spawn = ground(0, 60)
+	arena = ground(14, 54)
 	teacher = load("res://assets/characters/hatake_kakashi.glb").instantiate()
 	add_child(teacher)
-	teacher.position = ground(0,57) + Vector3.UP
-	hero = fighter("Naruto",Vector3(1.47,0,-0.72),0.0)
-	rival = fighter("Sasuke",Vector3(-0.87,0,0.43),-0.24)
-	for point in [ground(-18,46),ground(4,46),arena]:
-		var ring = effect(point+Vector3.UP, GOLD, 1.3)
-		ring.rotation.x = PI/2
+	teacher.position = ground(0, 57) + Vector3.UP
+	hero = fighter("Naruto", Vector3(1.47, 0, -0.72), 0.0)
+	_setup_hero_guard_shield()
+	_spawn_enemies()
+
+	lock_ring = effect(Vector3.ZERO, GOLD, 0.95)
+	lock_ring.hide()
+
+	for point in [ground(-18, 46), ground(4, 46), arena]:
+		var ring = effect(point + Vector3.UP, GOLD, 1.3)
+		ring.rotation.x = PI / 2
 		gates.append(ring)
 	add_child(target)
 	target.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -125,15 +182,74 @@ func _ready():
 	hud.add_child(overlay)
 	visual_origin = hero.get_child(1).position
 	camera_probe.radius = 0.18
-	if not OS.has_feature("web"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not OS.has_feature("web"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	reset()
 	active = true
 
-func ground(x,z):
-	var hit = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x,6,z),Vector3(x,-40,z)))
-	return hit.position + Vector3.UP*0.04
+func _setup_hero_guard_shield():
+	hero_guard_shield = MeshInstance3D.new()
+	var sm = SphereMesh.new()
+	sm.radius = 0.96
+	sm.height = 1.88
+	hero_guard_shield.mesh = sm
+	var gmat = StandardMaterial3D.new()
+	gmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.albedo_color = Color(0.28, 0.85, 1.0, 0.28)
+	hero_guard_shield.material_override = gmat
+	hero_guard_shield.position.y = 0.95
+	hero_guard_shield.visible = false
+	hero.add_child(hero_guard_shield)
 
-func fighter(id,offset,angle):
+func _spawn_enemies():
+	for e in enemies:
+		if is_instance_valid(e.body):
+			e.body.queue_free()
+		if is_instance_valid(e):
+			e.queue_free()
+	enemies.clear()
+	var sasuke = EnemyFighter.new()
+	add_child(sasuke)
+	sasuke.setup(self, "Sasuke", arena, Color.WHITE, EnemyFighter.Style.BALANCED, true)
+	enemies.append(sasuke)
+	rival = sasuke.body
+
+	var ally_a = EnemyFighter.new()
+	add_child(ally_a)
+	ally_a.setup(self, "Ninja Ofensivo", ground(19, 51), Color("a84444"), EnemyFighter.Style.OFFENSIVE, false)
+	enemies.append(ally_a)
+
+	var ally_b = EnemyFighter.new()
+	add_child(ally_b)
+	ally_b.setup(self, "Ninja Defensivo", ground(10, 49), Color("446ca8"), EnemyFighter.Style.DEFENSIVE, false)
+	enemies.append(ally_b)
+	_sync_enemy_visibility()
+
+func _sync_enemy_visibility():
+	for i in enemies.size():
+		var active_enemy = (i == 0) or multi_enemy
+		enemies[i].alive = active_enemy and enemies[i].hp > 0
+		enemies[i].body.visible = active_enemy and (phase != Phase.WON or enemies[i].alive)
+		if not active_enemy:
+			enemies[i].body.position = Vector3(0, -100, 0)
+
+func ground(x, z):
+	var hit = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x, 6, z), Vector3(x, -40, z), 1))
+	if hit.is_empty():
+		return Vector3(x, 0.04, z)
+	return hit.position + Vector3.UP * 0.04
+
+func has_line_of_sight(from_pos: Vector3, to_pos: Vector3) -> bool:
+	var q = PhysicsRayQueryParameters3D.create(from_pos, to_pos, 1)
+	var hit = get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.is_empty()
+
+func add_shake(amount: float):
+	shake_t = maxf(shake_t, 0.22)
+	shake_amp = maxf(shake_amp, amount)
+
+func fighter(id, offset, angle):
 	var body = CharacterBody3D.new()
 	add_child(body)
 	body.collision_layer = 2
@@ -148,25 +264,25 @@ func fighter(id,offset,angle):
 	var model = load("res://assets/characters/runner.glb" if id == "Naruto" else DUO).instantiate()
 	if id == "Naruto": setup_motion(model)
 	body.add_child(model)
-	for mesh in model.find_children("*","MeshInstance3D"):
+	for mesh in model.find_children("*", "MeshInstance3D"):
 		if id == "Naruto" and "Naruto_face" in mesh.mesh.resource_name:
 			var face_mat = mesh.mesh.surface_get_material(0).duplicate()
 			face_mat.albedo_texture = preload("res://assets/characters/neutral.png")
 			face_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-			mesh.set_surface_override_material(0,face_mat)
+			mesh.set_surface_override_material(0, face_mat)
 		mesh.visible = id == "Naruto" or id in mesh.mesh.resource_name
 		# Skinning moves the geometry outside the imported bind-pose bounds.
-		if mesh.visible: mesh.custom_aabb = AABB(Vector3(-10,-10,-10),Vector3(20,20,20))
-	model.scale = Vector3.ONE*0.31
+		if mesh.visible: mesh.custom_aabb = AABB(Vector3(-10, -10, -10), Vector3(20, 20, 20))
+	model.scale = Vector3.ONE * 0.31
 	model.rotation.y = angle
-	model.position = -(model.transform.basis*offset)
+	model.position = -(model.transform.basis * offset)
 	return body
 
-func effect(pos,color,radius):
+func effect(pos, color, radius):
 	var ring = MeshInstance3D.new()
 	ring.mesh = TorusMesh.new()
 	ring.mesh.outer_radius = radius
-	ring.mesh.inner_radius = radius*0.91
+	ring.mesh.inner_radius = radius * 0.91
 	var mat = StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = color
@@ -175,275 +291,785 @@ func effect(pos,color,radius):
 	ring.position = pos
 	return ring
 
-func pulse(pos,color,size):
-	var ring = effect(pos+Vector3.UP*0.35,color,size)
-	ring.scale = Vector3.ONE*0.15
+func pulse(pos, color, size):
+	var ring = effect(pos + Vector3.UP * 0.35, color, size)
+	ring.scale = Vector3.ONE * 0.15
 	var tween = create_tween()
-	tween.tween_property(ring,"scale",Vector3.ONE,0.26)
+	tween.tween_property(ring, "scale", Vector3.ONE, 0.26)
 	tween.tween_callback(ring.queue_free)
 
 func reset():
-	hurt = 0
-	landing = 0
-	last_hit = -1
+	hurt = 0.0
+	landing = 0.0
+	last_hit = -1.0
+	combo = 0
+	air_combo = 0
 	motion = Vector3.ZERO
 	climbing = false
 	climb_tilt = 0.0
 	flip = 0.0
 	hero.position = spawn
 	camera_y = spawn.y
-	rival.position = arena
-	for body in [hero,rival]:
-		body.velocity = Vector3.ZERO
-		body.rotation = Vector3.ZERO
-	hero.rotation.y = PI
-	rival.show()
+	hero.velocity = Vector3.ZERO
+	hero.rotation = Vector3(0, PI, 0)
 	phase = Phase.BRIEF
 	stage = 0
 	hp = 100
-	enemy = 100
-	chakra = 100
-	elapsed = 0
-	windup = 0
-	recovery = 0
-	attack = 0
-	dodge = 0
-	yaw = 0
+	chakra = 100.0
+	guard_hp = 100.0
+	guard_broken = 0.0
+	guarding = false
+	subs = max_subs
+	sub_regen = 0.0
+	sub_invuln = 0.0
+	chakra_dash_t = 0.0
+	air_chase_t = 0.0
+	kunai_cd = 0.0
+	knockdown_t = 0.0
+	getup_t = 0.0
+	knock_vel = Vector3.ZERO
+	last_attacker = null
+	locked_enemy = null
+	if lock_ring: lock_ring.hide()
+	if hero_guard_shield: hero_guard_shield.hide()
+	atk_hit_done = true
+	atk_hit_set.clear()
+	atk_dur = 0.0
+	attack = 0.0
+	move_name = ""
+	dodge = 0.0
+	windup = 0.0
+	recovery = 0.0
+	elapsed = 0.0
+	yaw = 0.0
 	pitch = 0.24
 	jumps = 0
+	shake_t = 0.0
+	shake_amp = 0.0
+	vfx.clear_projectiles()
+	for i in enemies.size():
+		enemies[i].reset(ai_difficulty)
+	_sync_enemy_visibility()
+	_sync_enemy_hp_total()
+
+func _sync_enemy_hp_total():
+	var total = 0
+	for i in enemies.size():
+		if i == 0 or multi_enemy:
+			total += enemies[i].hp
+	enemy = total
+
+func alive_enemies() -> Array:
+	var out = []
+	for i in enemies.size():
+		if (i == 0 or multi_enemy) and enemies[i].alive:
+			out.append(enemies[i])
+	return out
+
+func toggle_lock_on():
+	if phase != Phase.FIGHT:
+		locked_enemy = null
+		return
+	var candidates = alive_enemies().filter(func(e): return hero.position.distance_to(e.body.position) < 34.0)
+	if candidates.is_empty():
+		locked_enemy = null
+		return
+	candidates.sort_custom(func(a, b): return hero.position.distance_squared_to(a.body.position) < hero.position.distance_squared_to(b.body.position))
+	if locked_enemy == null or locked_enemy not in candidates:
+		locked_enemy = candidates[0]
+		sfx.play_sfx("lock", 1.0)
+	else:
+		var idx = candidates.find(locked_enemy)
+		if idx + 1 < candidates.size():
+			locked_enemy = candidates[idx + 1]
+			sfx.play_sfx("lock", 1.15)
+		else:
+			locked_enemy = null
+			sfx.play_sfx("lock", 0.78)
 
 func _input(event):
 	if not active: return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x*0.003
-		pitch = clampf(pitch+event.relative.y*0.003,-0.18,1.1)
+		yaw -= event.relative.x * 0.003
+		pitch = clampf(pitch + event.relative.y * 0.003, -0.18, 1.1)
 	if event is InputEventMouseButton and event.pressed:
 		match event.button_index:
-			MOUSE_BUTTON_WHEEL_UP: zoom = maxf(2.6,zoom-0.45)
-			MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(8.5,zoom+0.45)
+			MOUSE_BUTTON_WHEEL_UP: zoom = maxf(2.6, zoom - 0.45)
+			MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(8.5, zoom + 0.45)
 			MOUSE_BUTTON_LEFT: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	match event.keycode:
 		KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		KEY_M: map_open = !map_open
-		KEY_N: daylight = fmod(daylight+0.5,1.0)
+		KEY_N: daylight = fmod(daylight + 0.5, 1.0)
 		KEY_H:
 			hud.visible = !hud.visible
 			target.visible = hud.visible
 		KEY_R: reset()
+		KEY_1:
+			ai_difficulty = EnemyFighter.Diff.GENIN
+			for e in enemies: e.max_subs = 1; e.subs = mini(e.subs, 1)
+		KEY_2:
+			ai_difficulty = EnemyFighter.Diff.CHUNIN
+			for e in enemies: e.max_subs = 2; e.subs = mini(e.subs, 2)
+		KEY_3:
+			ai_difficulty = EnemyFighter.Diff.JONIN
+			for e in enemies: e.max_subs = 4
+		KEY_G:
+			multi_enemy = !multi_enemy
+			for i in range(1, enemies.size()):
+				enemies[i].reset(ai_difficulty)
+			_sync_enemy_visibility()
+			_sync_enemy_hp_total()
+		KEY_TAB:
+			toggle_lock_on()
 		KEY_F:
-			if phase == Phase.BRIEF and hero.position.distance_to(teacher.position)<4:
+			if phase == Phase.BRIEF and hero.position.distance_to(teacher.position) < 4:
 				phase = Phase.RUN
 		KEY_SPACE:
-			if jumps < 2 and phase != Phase.LOST:
+			if knockdown_t > 0.0 and hero.is_on_floor():
+				# Quick tech recovery from knockdown
+				knockdown_t = 0.0
+				getup_t = 0.25
+				sub_invuln = 0.35
+				vfx.spawn_dust(hero.position, 5, 1.0)
+			elif jumps < 2 and phase != Phase.LOST and guard_broken <= 0.0 and getup_t <= 0.0:
 				hero.velocity.y = 10
 				jumps += 1
 				if jumps == 2:
 					flip = 0.48
-					animator.play("ninja/jump",0.06)
+					animator.play("ninja/jump", 0.06)
 					animator.seek(0.0)
+				vfx.spawn_dust(hero.position, 4, 0.85)
 		KEY_X:
-			if dodge <= 0 and chakra >= 15 and phase != Phase.LOST:
-				chakra -= 15
-				dodge = 0.8
-				pulse(hero.position,BLUE,1.6)
-		KEY_J,KEY_K: strike(event.keycode == KEY_K)
+			_do_evade()
+		KEY_Z:
+			do_substitution()
+		KEY_U:
+			do_chakra_dash()
+		KEY_I:
+			do_kunai_throw()
+		KEY_L:
+			do_launch_or_chase()
+		KEY_J, KEY_K:
+			strike(event.keycode == KEY_K)
+
+func _input_move_dir() -> Vector3:
+	return Vector3(
+		int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
+		0,
+		int(Input.is_key_pressed(KEY_S)) - int(Input.is_key_pressed(KEY_W))
+	).normalized().rotated(Vector3.UP, yaw)
+
+func _do_evade():
+	if dodge > 0.0 or chakra < 15.0 or phase == Phase.LOST or guard_broken > 0.0:
+		return
+	chakra -= 15.0
+	dodge = 0.8
+	knockdown_t = 0.0
+	getup_t = 0.0
+	var d = _input_move_dir()
+	if d == Vector3.ZERO:
+		if locked_enemy != null and locked_enemy.alive:
+			var to_t = locked_enemy.body.position - hero.position
+			to_t.y = 0
+			d = to_t.normalized().rotated(Vector3.UP, PI * 0.5) if to_t.length() > 0.1 else -hero.basis.z
+		else:
+			d = -hero.basis.z
+	dodge_dir = d.normalized()
+	face(hero, dodge_dir)
+	pulse(hero.position, BLUE, 1.6)
+	vfx.spawn_dust(hero.position, 6, 1.0)
+	sfx.play_sfx("dash", 1.1)
+
+func do_substitution() -> bool:
+	if subs <= 0 or phase == Phase.LOST or sub_invuln > 0.0:
+		return false
+	if phase != Phase.FIGHT and hurt <= 0.0 and knockdown_t <= 0.0:
+		return false
+	subs -= 1
+	sub_invuln = 0.52
+	hurt = 0.0
+	knockdown_t = 0.0
+	getup_t = 0.0
+	guard_broken = 0.0
+	knock_vel = Vector3.ZERO
+	attack = 0.0
+	atk_hit_done = true
+	var old_pos = hero.position
+	vfx.spawn_substitution_log(old_pos)
+	sfx.play_sfx("sub", 1.0)
+	var ref_enemy = last_attacker if (last_attacker != null and last_attacker.alive) else locked_enemy
+	if ref_enemy == null:
+		var al = alive_enemies()
+		if not al.is_empty(): ref_enemy = al[0]
+	if ref_enemy != null:
+		var behind = ref_enemy.body.position - ref_enemy.body.basis.z * 2.25
+		behind.y = maxf(ref_enemy.body.position.y + 0.05, old_pos.y)
+		if has_line_of_sight(ref_enemy.body.position + Vector3.UP * 0.9, behind + Vector3.UP * 0.9):
+			hero.position = behind
+		else:
+			hero.position = old_pos - hero.basis.z * 2.2 + Vector3.UP * 0.2
+		face(hero, ref_enemy.body.position - hero.position)
+	else:
+		hero.position = old_pos - hero.basis.z * 2.5 + Vector3.UP * 0.2
+	return true
+
+func do_chakra_dash() -> bool:
+	if chakra < 12.0 or phase == Phase.LOST or guard_broken > 0.0 or knockdown_t > 0.0 or getup_t > 0.0:
+		return false
+	chakra -= 12.0
+	# Storm-style combo cancel: Chakra Dash cancels recovery to extend combos!
+	attack = 0.0
+	atk_hit_done = true
+	chakra_dash_t = 0.30
+	var target_e = _preferred_target()
+	if target_e != null and hero.position.distance_to(target_e.body.position) < 28.0:
+		var to_e = target_e.body.position - hero.position
+		to_e.y = 0
+		chakra_dash_dir = to_e.normalized() if to_e.length() > 0.1 else hero.basis.z
+	else:
+		var d = _input_move_dir()
+		chakra_dash_dir = d if d != Vector3.ZERO else hero.basis.z
+	face(hero, chakra_dash_dir)
+	pulse(hero.position, BLUE, 1.5)
+	vfx.spawn_chakra_aura(hero.position, BLUE, 6)
+	vfx.spawn_dust(hero.position, 5, 1.0)
+	sfx.play_sfx("dash", 1.25)
+	return true
+
+func do_kunai_throw() -> bool:
+	if kunai_cd > 0.0 or chakra < 5.0 or phase == Phase.LOST or guard_broken > 0.0 or knockdown_t > 0.0 or getup_t > 0.0:
+		return false
+	chakra -= 5.0
+	kunai_cd = 0.34
+	attack = 0.26
+	atk_dur = 0.26
+	atk_hit_at = 0.11
+	atk_hit_done = false
+	atk_is_throw = true
+	atk_special = false
+	move_name = "throw"
+	var target_e = _preferred_target()
+	if target_e != null:
+		face(hero, target_e.body.position - hero.position)
+	sfx.play_sfx("kunai", 1.05)
+	return true
+
+func do_launch_or_chase():
+	if phase == Phase.LOST or guard_broken > 0.0 or knockdown_t > 0.0 or getup_t > 0.0:
+		return
+	var target_e = _preferred_target()
+	# Air Chase if target is airborne!
+	if target_e != null and target_e.is_airborne() and hero.position.distance_to(target_e.body.position) < 12.0:
+		air_chase_t = 0.24
+		attack = 0.0
+		atk_hit_done = true
+		var to_e = (target_e.body.position + Vector3.UP * 0.2) - hero.position
+		face(hero, to_e)
+		hero.velocity = to_e.normalized() * 16.0
+		hero.velocity.y = maxf(hero.velocity.y, 7.2)
+		jumps = 1
+		vfx.spawn_chakra_aura(hero.position, GOLD, 5)
+		sfx.play_sfx("dash", 1.35)
+		return
+	if attack > 0.0:
+		return
+	# Launcher uppercut
+	move_name = "launch"
+	attack = 0.40
+	atk_dur = 0.40
+	atk_hit_at = 0.17
+	atk_hit_done = false
+	atk_hit_set.clear()
+	atk_dmg = 14
+	atk_reach = 2.85
+	atk_knock = 2.4
+	atk_launch = 10.6
+	atk_heavy = false
+	atk_special = false
+	atk_is_throw = false
+	if target_e != null and hero.position.distance_to(target_e.body.position) < 5.0:
+		face(hero, target_e.body.position - hero.position)
+	sfx.play_sfx("swing", 1.2)
+
+func _preferred_target():
+	if locked_enemy != null and locked_enemy.alive:
+		return locked_enemy
+	var al = alive_enemies()
+	if al.is_empty(): return null
+	al.sort_custom(func(a, b): return hero.position.distance_squared_to(a.body.position) < hero.position.distance_squared_to(b.body.position))
+	return al[0]
 
 func strike(special):
-	if attack > 0 or phase == Phase.LOST or (special and chakra < 35): return
-	if clock-last_hit > 0.8 or special: combo = 0
-	move_name = "rasengan" if special else ["jab","cross","kick"][combo]
-	if not special: combo = (combo+1)%3
+	if attack > 0.0 or phase == Phase.LOST or guard_broken > 0.0 or knockdown_t > 0.0 or getup_t > 0.0 or (special and chakra < 35.0):
+		return
+	var airborne = not hero.is_on_floor() and not climbing and not water_step
+	if special:
+		combo = 0
+		air_combo = 0
+		move_name = "rasengan"
+		attack = 0.65
+		atk_dur = 0.65
+		atk_hit_at = 0.28
+		atk_dmg = 34
+		atk_reach = 5.0
+		atk_knock = 10.5
+		atk_launch = 3.2
+		atk_heavy = true
+		atk_special = true
+		chakra -= 35.0
+		sfx.play_sfx("rasengan", 1.0, -3.0)
+	elif airborne:
+		move_name = "air_hit"
+		air_combo = (air_combo + 1) % 3
+		var is_finisher = (air_combo == 0)
+		attack = 0.30
+		atk_dur = 0.30
+		atk_hit_at = 0.12
+		atk_dmg = 16 if is_finisher else 12
+		atk_reach = 2.85
+		atk_knock = 8.5 if is_finisher else 2.2
+		atk_launch = -5.5 if is_finisher else 4.2
+		atk_heavy = is_finisher
+		atk_special = false
+		hero.velocity.y = maxf(hero.velocity.y, 4.0)
+		sfx.play_sfx("swing", 1.15)
+	else:
+		if clock - last_hit > 0.85:
+			combo = 0
+		move_name = ["jab", "cross", "kick"][combo]
+		var is_finisher = (combo == 2)
+		combo = (combo + 1) % 3
+		attack = 0.34 if is_finisher else 0.30
+		atk_dur = attack
+		atk_hit_at = 0.15 if is_finisher else 0.12
+		atk_dmg = 12
+		atk_reach = 2.7
+		atk_knock = 7.8 if is_finisher else 3.0
+		atk_launch = 0.0
+		atk_heavy = is_finisher
+		atk_special = false
+		sfx.play_sfx("swing", 0.95 + combo * 0.08)
+
 	last_hit = clock
-	attack = 0.65 if special else 0.31
-	if special: chakra -= 35
-	var reach = 5.0 if special else 2.7
-	pulse(hero.position,BLUE if special else GOLD,reach)
-	if phase == Phase.FIGHT and hero.position.distance_to(rival.position)<reach:
-		face(hero,rival.position-hero.position)
-		enemy = maxi(0,enemy-(34 if special else 12))
-		pulse(rival.position,RED,1.2)
-		if enemy == 0:
-			phase = Phase.WON
-			rival.hide()
-			if best == 0 or elapsed < best: best = elapsed
+	atk_hit_done = false
+	atk_is_throw = false
+	atk_hit_set.clear()
+	# Auto-orient toward locked or nearby enemy when attacking
+	var t = _preferred_target()
+	if t != null and hero.position.distance_to(t.body.position) < maxf(atk_reach + 2.5, 6.0):
+		face(hero, t.body.position - hero.position)
 
-func face(body,dir):
-	if abs(dir.x)+abs(dir.z)>0.001:
-		body.rotation.y = atan2(dir.x,dir.z)
+func _resolve_hero_attack():
+	atk_hit_done = true
+	if atk_is_throw:
+		var t = _preferred_target()
+		var origin = hero.position + Vector3.UP * 1.15 + hero.basis.z * 0.55
+		var aim = hero.basis.z
+		if t != null and hero.position.distance_to(t.body.position) < 26.0:
+			aim = ((t.body.position + Vector3.UP * 1.0) - origin).normalized()
+		vfx.spawn_projectile(origin, aim, hero, 8, kunai_toggle)
+		kunai_toggle = !kunai_toggle
+		return
 
-func walk(body,dir,dt):
+	pulse(hero.position, BLUE if atk_special else GOLD, atk_reach * (0.85 if atk_special else 0.65))
+	if phase != Phase.FIGHT:
+		return
+	var fwd = hero.basis.z
+	var landed_any = false
+	for e in alive_enemies():
+		if atk_hit_set.has(e): continue
+		var delta = e.body.position - hero.position
+		var dist = delta.length()
+		if dist >= atk_reach: continue
+		# Wall / obstacle occlusion check (Beta 05.1)
+		if not has_line_of_sight(hero.position + Vector3.UP * 1.0, e.body.position + Vector3.UP * 1.0):
+			continue
+		var flat = Vector3(delta.x, 0.0, delta.z)
+		var dir = flat.normalized() if flat.length() > 0.001 else fwd
+		if not atk_special and fwd.dot(dir) < 0.15 and flat.length() > 1.05:
+			continue
+		atk_hit_set[e] = true
+		var res = e.receive_hit(self, atk_dmg, dir, atk_knock, atk_launch, atk_heavy, true)
+		if res == "hit":
+			landed_any = true
+			pulse(e.body.position, BLUE if atk_special else RED, 1.35 if atk_heavy else 1.0)
+			vfx.spawn_burst(e.body.position + Vector3.UP * 1.0, BLUE if atk_special else GOLD, 10 if atk_heavy else 6, 6.5 if atk_heavy else 4.5, 0.85 if atk_heavy else 0.55, 1.8)
+			if atk_heavy or atk_special:
+				sfx.play_sfx("hit_heavy", 1.0, -2.0)
+				add_shake(0.32 if atk_special else 0.18)
+			else:
+				sfx.play_sfx("hit_light", randf_range(0.95, 1.12))
+		elif res == "guard_break":
+			landed_any = true
+	_sync_enemy_hp_total()
+	_check_victory()
+
+func _check_victory():
+	if phase == Phase.FIGHT and alive_enemies().is_empty():
+		phase = Phase.WON
+		locked_enemy = null
+		if lock_ring: lock_ring.hide()
+		if best == 0.0 or elapsed < best:
+			best = elapsed
+
+func hero_receive_hit(attacker, dmg: int, knock_dir: Vector3, knock_force: float, is_heavy: bool):
+	if phase == Phase.LOST or sub_invuln > 0.0 or dodge > 0.49 or getup_t > 0.0:
+		return
+	last_attacker = attacker
+	# Guard block check
+	if guarding and guard_broken <= 0.0 and knockdown_t <= 0.0:
+		var chip = int(round(dmg * 0.2))
+		var gd_dmg = float(dmg) * (1.75 if is_heavy else 1.1)
+		guard_hp = maxf(0.0, guard_hp - gd_dmg)
+		hp = maxi(1, hp - chip)
+		knock_vel = knock_dir * (knock_force * 0.4)
+		vfx.spawn_burst(hero.position + Vector3.UP * 1.0, BLUE, 6, 4.0, 0.55, 1.0)
+		if guard_hp <= 0.0:
+			guarding = false
+			guard_broken = 1.6
+			hurt = 0.55
+			vfx.spawn_guard_break(hero.position)
+			sfx.play_sfx("guard_break", 1.0, -2.0)
+			add_shake(0.30)
+		else:
+			sfx.play_sfx("guard", 1.0)
+		return
+
+	hp = maxi(0, hp - dmg)
+	hurt = 0.34
+	attack = 0.0
+	atk_hit_done = true
+	chakra_dash_t = 0.0
+	knock_vel = knock_dir * knock_force
+	vfx.spawn_burst(hero.position + Vector3.UP * 1.0, RED, 8 if is_heavy else 5, 5.2, 0.7, 1.5)
+	if is_heavy:
+		hero.velocity.y = maxf(hero.velocity.y, 4.4)
+		knockdown_t = 0.95
+		sfx.play_sfx("knockdown", 1.0, -2.0)
+		add_shake(0.26)
+	else:
+		sfx.play_sfx("hit_light", 0.88)
+	if hp <= 0:
+		phase = Phase.LOST
+		locked_enemy = null
+		if lock_ring: lock_ring.hide()
+
+func _on_projectile_hit(pr: Dictionary, pos: Vector3) -> bool:
+	if pr.owner == hero:
+		if phase != Phase.FIGHT: return false
+		for e in alive_enemies():
+			if pos.distance_to(e.body.position + Vector3.UP * 1.0) < 0.88:
+				var d = Vector3(pr.vel.x, 0, pr.vel.z).normalized()
+				var res = e.receive_hit(self, pr.dmg, d, 2.6, 0.0, false, false)
+				if res == "hit":
+					vfx.spawn_burst(pos, GOLD, 6, 4.5, 0.5, 1.2)
+					sfx.play_sfx("hit_light", 1.2)
+				_sync_enemy_hp_total()
+				_check_victory()
+				return true
+	else:
+		if pos.distance_to(hero.position + Vector3.UP * 1.0) < 0.88:
+			var d = Vector3(pr.vel.x, 0, pr.vel.z).normalized()
+			hero_receive_hit(null, pr.dmg, d, 2.5, false)
+			return true
+	return false
+
+func face(body, dir):
+	if abs(dir.x) + abs(dir.z) > 0.001:
+		body.rotation.y = atan2(dir.x, dir.z)
+
+func walk(body, dir, dt):
 	body.velocity.x = dir.x
 	body.velocity.z = dir.z
-	body.velocity.y -= 24*dt
+	body.velocity.y -= 24 * dt
 	body.move_and_slide()
-	if body == hero: return
-	var visual = body.get_child(1)
-	visual.rotation.x = minf(dir.length()*0.018,0.23)
-	visual.position.y = abs(sin(clock*12))*minf(0.09,dir.length()*0.012)
 
 func duel(dt):
-	var delta_pos = hero.position-rival.position
-	var distance = delta_pos.length()
-	delta_pos.y = 0
-	face(rival,delta_pos)
-	var move = Vector3.ZERO
-	recovery -= dt
-	if windup > 0:
-		windup -= dt
-		if windup <= 0:
-			pulse(rival.position,RED,3.2)
-			if distance < 3.2 and dodge < 0.49:
-				hp -= 20
-				hurt = 0.3
-				if hp <= 0: phase = Phase.LOST
-			recovery = 0.65
-	elif recovery <= 0:
-		if distance < 2.3:
-			windup = 0.55
-		else:
-			move = delta_pos.normalized()*5.8
-	walk(rival,move,dt)
-	if rival.position.y < -32 or rival.position.distance_to(arena)>35:
-		rival.position = arena
-		rival.velocity = Vector3.ZERO
+	var al = alive_enemies()
+	if al.is_empty():
+		_check_victory()
+		return
+	# Release lock if locked enemy died or went too far
+	if locked_enemy != null and (not locked_enemy.alive or hero.position.distance_to(locked_enemy.body.position) > 36.0):
+		locked_enemy = null
+	# Coordinate attack slots: 1 active attacker on Genin/Chunin, up to 2 on Jonin
+	var max_attackers = 2 if ai_difficulty == EnemyFighter.Diff.JONIN else 1
+	al.sort_custom(func(a, b): return hero.position.distance_squared_to(a.body.position) < hero.position.distance_squared_to(b.body.position))
+	var active_windup = false
+	for idx in enemies.size():
+		if idx > 0 and not multi_enemy: continue
+		var e = enemies[idx]
+		var slot = e in al and al.find(e) < max_attackers
+		e.step(self, dt, slot, e == locked_enemy)
+		if e.alive and e.atk_timer > 0.0 and not e.atk_hit_done:
+			active_windup = true
+	windup = 0.2 if active_windup else 0.0
+	_sync_enemy_hp_total()
 
 func bridge_crossing(p):
-	return absf(p.z-110)<6.6 and absf(wrapf(p.x,-18,18))<3 and absf(p.x)<76
+	return absf(p.z - 110) < 6.6 and absf(wrapf(p.x, -18, 18)) < 3 and absf(p.x) < 76
 
 func update_day(dt):
-	daylight = fmod(daylight+dt/720.0,1.0)
-	var tick = int(daylight*720)
+	daylight = fmod(daylight + dt / 720.0, 1.0)
+	var tick = int(daylight * 720)
 	if tick == light_tick: return
 	light_tick = tick
-	var light = smoothstep(-0.46,0.55,cos(daylight*TAU))
-	sun.light_energy = lerpf(0.1,0.46,light)
-	sun.rotation_degrees.x = -20-27*light
-	sun.light_color = Color("f2af82").lerp(Color.WHITE,absf(2*light-1))
+	var light = smoothstep(-0.46, 0.55, cos(daylight * TAU))
+	sun.light_energy = lerpf(0.1, 0.46, light)
+	sun.rotation_degrees.x = -20 - 27 * light
+	sun.light_color = Color("f2af82").lerp(Color.WHITE, absf(2 * light - 1))
 	var env = camera.environment
-	env.ambient_light_color = Color("8299d8").lerp(Color("fff5e5"),light)
-	env.sky.sky_material.sky_top_color = Color("071331").lerp(Color("307acc"),light)
-	env.sky.sky_material.sky_horizon_color = Color("34466e").lerp(Color("ffe9c5"),light)
-	env.fog_light_color = Color("354365").lerp(Color("badff4"),light)
+	env.ambient_light_color = Color("8299d8").lerp(Color("fff5e5"), light)
+	env.sky.sky_material.sky_top_color = Color("071331").lerp(Color("307acc"), light)
+	env.sky.sky_material.sky_horizon_color = Color("34466e").lerp(Color("ffe9c5"), light)
+	env.fog_light_color = Color("354365").lerp(Color("badff4"), light)
 
 func _physics_process(dt):
 	if not active: return
 	clock += dt
 	update_day(dt)
-	yaw += (int(Input.is_key_pressed(KEY_Q))-int(Input.is_key_pressed(KEY_E)))*dt*2.35
-	attack -= dt
-	dodge -= dt
-	var dir = Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized().rotated(Vector3.UP,yaw)
+	yaw += (int(Input.is_key_pressed(KEY_Q)) - int(Input.is_key_pressed(KEY_E))) * dt * 2.35
+	attack = maxf(0.0, attack - dt)
+	dodge = maxf(0.0, dodge - dt)
+	kunai_cd = maxf(0.0, kunai_cd - dt)
+	sub_invuln = maxf(0.0, sub_invuln - dt)
+	chakra_dash_t = maxf(0.0, chakra_dash_t - dt)
+	air_chase_t = maxf(0.0, air_chase_t - dt)
+	shake_t = maxf(0.0, shake_t - dt)
+	step_dust_t = maxf(0.0, step_dust_t - dt)
+	charge_sfx_t = maxf(0.0, charge_sfx_t - dt)
+
+	# Substitution log regeneration
+	if subs < max_subs and hurt <= 0.0:
+		sub_regen += dt
+		if sub_regen >= 5.0:
+			sub_regen = 0.0
+			subs += 1
+
+	# Synchronized attack impact trigger (Beta 05.1)
+	if not atk_hit_done and atk_dur > 0.0:
+		var atk_elapsed = atk_dur - attack
+		if atk_elapsed >= atk_hit_at:
+			_resolve_hero_attack()
+
+	# Guard & guard break recovery
+	if guard_broken > 0.0:
+		guard_broken = maxf(0.0, guard_broken - dt)
+		guarding = false
+		if guard_broken <= 0.0:
+			guard_hp = 60.0
+	else:
+		var want_guard = (Input.is_key_pressed(KEY_V) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) and attack <= 0.0 and dodge <= 0.55 and knockdown_t <= 0.0 and getup_t <= 0.0 and hero.is_on_floor() and phase != Phase.LOST
+		guarding = want_guard
+		if not guarding:
+			guard_hp = minf(100.0, guard_hp + 18.0 * dt)
+
+	if hero_guard_shield:
+		hero_guard_shield.visible = guarding and guard_broken <= 0.0
+		if hero_guard_shield.visible:
+			var smat = hero_guard_shield.material_override as StandardMaterial3D
+			if smat:
+				smat.albedo_color = Color(1.0, 0.78, 0.25, 0.34) if guard_hp < 35.0 else Color(0.28, 0.85, 1.0, 0.28)
+
+	# Knockdown & getup timers
+	if knockdown_t > 0.0 and hero.is_on_floor():
+		knockdown_t = maxf(0.0, knockdown_t - dt)
+		if knockdown_t <= 0.0:
+			getup_t = 0.45
+	elif getup_t > 0.0:
+		getup_t = maxf(0.0, getup_t - dt)
+
+	var dir = _input_move_dir()
 	var speed = 8.0 if Input.is_key_pressed(KEY_SHIFT) else 3.3
-	if Input.is_key_pressed(KEY_C):
-		chakra = minf(100,chakra+dt*32)
-		speed = 1
-	if dodge > 0.55:
-		speed = 17
-		if dir == Vector3.ZERO: dir = -hero.basis.z
-	elif attack <= 0 and dir != Vector3.ZERO:
-		hero.rotation.y = lerp_angle(hero.rotation.y,atan2(dir.x,dir.z),1.0-exp(-22*dt))
-	if phase == Phase.LOST: dir = Vector3.ZERO
+	if Input.is_key_pressed(KEY_C) and not guarding and knockdown_t <= 0.0 and getup_t <= 0.0 and guard_broken <= 0.0:
+		chakra = minf(100, chakra + dt * 32)
+		speed = 1.0
+		if int(clock * 15) % 2 == 0:
+			vfx.spawn_chakra_aura(hero.position, BLUE, 1)
+		if charge_sfx_t <= 0.0:
+			sfx.play_sfx("charge", 1.0, -10.0)
+			charge_sfx_t = 0.24
+	if guarding:
+		speed = 0.0
+		if locked_enemy != null and locked_enemy.alive:
+			face(hero, locked_enemy.body.position - hero.position)
+	if chakra_dash_t > 0.0:
+		speed = 18.5
+		dir = chakra_dash_dir
+		if int(clock * 30) % 2 == 0:
+			vfx.spawn_chakra_aura(hero.position, BLUE, 1)
+		var pt = _preferred_target()
+		if pt != null and hero.position.distance_to(pt.body.position) < 2.1:
+			chakra_dash_t = 0.0
+	elif dodge > 0.55:
+		speed = 17.0
+		dir = dodge_dir if dodge_dir != Vector3.ZERO else -hero.basis.z
+	elif attack <= 0.0 and dir != Vector3.ZERO and knockdown_t <= 0.0 and getup_t <= 0.0 and guard_broken <= 0.0:
+		hero.rotation.y = lerp_angle(hero.rotation.y, atan2(dir.x, dir.z), 1.0 - exp(-22 * dt))
+
+	if phase == Phase.LOST or knockdown_t > 0.0 or getup_t > 0.0 or guard_broken > 0.0:
+		dir = Vector3.ZERO
 	var airborne = not hero.is_on_floor()
 	var accel = 88.0 if hero.is_on_floor() else 48.0
 	if dir.is_zero_approx() and hero.is_on_floor(): accel = 200.0
-	motion = motion.move_toward(dir*speed,accel*dt)
-	if dodge > 0.55 or phase == Phase.LOST: motion = dir*speed
-	var sprint = speed == 8.0 and dir != Vector3.ZERO and chakra > 0
-	climbing = sprint and hero.is_on_wall() and hero.get_wall_normal().dot(dir)<-0.6
+	motion = motion.move_toward(dir * speed, accel * dt)
+	if dodge > 0.55 or chakra_dash_t > 0.0 or phase == Phase.LOST:
+		motion = dir * speed
+	knock_vel = knock_vel.move_toward(Vector3.ZERO, 16.0 * dt)
+	var move_total = motion + knock_vel
+	if air_chase_t > 0.0:
+		move_total = Vector3(hero.velocity.x, 0.0, hero.velocity.z)
+
+	var sprint = speed == 8.0 and dir != Vector3.ZERO and chakra > 0 and not guarding
+	climbing = sprint and hero.is_on_wall() and hero.get_wall_normal().dot(dir) < -0.6
 	if climbing:
-		face(hero,-hero.get_wall_normal())
+		face(hero, -hero.get_wall_normal())
 		hero.velocity.y = 5.6
-		chakra = maxf(0,chakra-16*dt)
+		chakra = maxf(0, chakra - 16 * dt)
 		jumps = 1
-	var pond = Vector2(hero.position.x-16,hero.position.z-73).length()<4.95
-	var river = absf(hero.position.z-110)<5.5
+	var pond = Vector2(hero.position.x - 16, hero.position.z - 73).length() < 4.95
+	var river = absf(hero.position.z - 110) < 5.5
 	var bridge = bridge_crossing(hero.position)
 	pond = pond or (river and not bridge)
-	water_step = pond and sprint and hero.position.y<2.48 and hero.velocity.y<=0
+	water_step = pond and sprint and hero.position.y < 2.48 and hero.velocity.y <= 0
 	if water_step:
-		hero.position.y = move_toward(hero.position.y,2.38,dt*4)
-		hero.velocity.y = 24*dt
-		chakra = maxf(0,chakra-10*dt)
+		hero.position.y = move_toward(hero.position.y, 2.38, dt * 4)
+		hero.velocity.y = 24 * dt
+		chakra = maxf(0, chakra - 10 * dt)
 		jumps = 0
 	elif pond and hero.position.y < 2.3:
-		motion = motion.limit_length(2.6)
-	walk(hero,motion,dt)
+		move_total = move_total.limit_length(2.6)
+
+	walk(hero, move_total, dt)
 	var visual = hero.get_child(1)
-	flip = maxf(0,flip-dt) if not hero.is_on_floor() and not climbing else 0.0
-	var rotation_x = TAU*(1.0-flip/0.48) if flip>0 else 0.0
-	climb_tilt = lerpf(climb_tilt,-PI/2 if climbing else 0.0,1.0-exp(-18*dt))
+	flip = maxf(0, flip - dt) if not hero.is_on_floor() and not climbing else 0.0
+	var rotation_x = TAU * (1.0 - flip / 0.48) if flip > 0 else 0.0
+	climb_tilt = lerpf(climb_tilt, -PI / 2 if climbing else 0.0, 1.0 - exp(-18 * dt))
 	rotation_x += climb_tilt
 	visual.rotation.x = rotation_x
-	var center = Vector3.UP*0.9
-	visual.position = center+(visual_origin-center).rotated(Vector3.RIGHT,rotation_x)
+	var center = Vector3.UP * 0.9
+	visual.position = center + (visual_origin - center).rotated(Vector3.RIGHT, rotation_x)
 	# As the feet rotate onto a wall, bring the sole plane to the capsule edge.
-	visual.position.z -= 0.58*sin(-climb_tilt)
-	if hero.is_on_floor(): jumps = 0
-	if airborne and hero.is_on_floor(): landing = 0.27
+	visual.position.z -= 0.58 * sin(-climb_tilt)
+	if hero.is_on_floor():
+		jumps = 0
+		air_combo = 0
+	if airborne and hero.is_on_floor():
+		landing = 0.27
+		vfx.spawn_dust(hero.position, 6, 1.1)
+		sfx.play_sfx("land", 1.0, -9.0)
 	var actual = hero.get_real_velocity()
-	animate_hero(absf(actual.y) if climbing else Vector2(actual.x,actual.z).length(),dt)
+	var spd_now = absf(actual.y) if climbing else Vector2(actual.x, actual.z).length()
+	if sprint and hero.is_on_floor() and spd_now > 5.5 and step_dust_t <= 0.0:
+		vfx.spawn_dust(hero.position, 2, 0.55)
+		step_dust_t = 0.24
+	animate_hero(spd_now, dt)
 	if hero.position.y < -33: reset()
-	if phase in [Phase.RUN,Phase.FIGHT]: elapsed += dt
-	if phase == Phase.RUN and hero.position.distance_to(gates[stage].position)<2.5:
-		pulse(hero.position,GOLD,2)
+	if phase in [Phase.RUN, Phase.FIGHT]: elapsed += dt
+	if phase == Phase.RUN and hero.position.distance_to(gates[stage].position) < 2.5:
+		pulse(hero.position, GOLD, 2)
 		stage += 1
-		if stage == gates.size(): phase = Phase.FIGHT
-	if phase == Phase.FIGHT: duel(dt)
-	camera_y = lerpf(camera_y,hero.position.y,1.0-exp(-13*dt))
-	var focus = Vector3(hero.position.x,camera_y+1.45,hero.position.z)
-	var axis = Vector3(0,sin(pitch),cos(pitch)).rotated(Vector3.UP,yaw)
+		if stage == gates.size():
+			phase = Phase.FIGHT
+			# Auto-lock onto Sasuke when entering the duel for immediate Storm feel
+			if not enemies.is_empty() and enemies[0].alive:
+				locked_enemy = enemies[0]
+				sfx.play_sfx("lock", 1.0)
+	if phase == Phase.FIGHT:
+		duel(dt)
+	vfx.step(dt, get_world_3d().direct_space_state, _on_projectile_hit)
+
+	# Lock-on visual ring
+	if lock_ring:
+		if locked_enemy != null and locked_enemy.alive and phase == Phase.FIGHT:
+			lock_ring.show()
+			lock_ring.position = locked_enemy.body.position + Vector3.UP * 0.14
+			lock_ring.rotation.y += dt * 3.5
+		else:
+			lock_ring.hide()
+
+	# Dynamic combat camera (Beta 05.1 + 05.4 smooth exploration<->combat transition)
+	combat_blend = lerpf(combat_blend, 1.0 if (phase == Phase.FIGHT and locked_enemy != null and locked_enemy.alive) else 0.0, 1.0 - exp(-6.0 * dt))
+	if combat_blend > 0.05 and locked_enemy != null and locked_enemy.alive:
+		var to_lock = locked_enemy.body.position - hero.position
+		var desired_yaw = atan2(-to_lock.x, -to_lock.z)
+		if not Input.is_key_pressed(KEY_Q) and not Input.is_key_pressed(KEY_E):
+			yaw = lerp_angle(yaw, desired_yaw, 1.0 - exp(-4.8 * combat_blend * dt))
+
+	camera_y = lerpf(camera_y, hero.position.y, 1.0 - exp(-13 * dt))
+	var focus = Vector3(hero.position.x, camera_y + 1.45, hero.position.z)
+	if combat_blend > 0.01 and locked_enemy != null and locked_enemy.alive:
+		var mid = hero.position.lerp(locked_enemy.body.position, 0.28)
+		focus = focus.lerp(Vector3(mid.x, lerpf(camera_y, locked_enemy.body.position.y, 0.25) + 1.4, mid.z), combat_blend)
+	var eff_zoom = lerpf(zoom, clampf(zoom + 0.65, 4.4, 7.6), combat_blend)
+	var axis = Vector3(0, sin(pitch), cos(pitch)).rotated(Vector3.UP, yaw)
 	var probe = PhysicsShapeQueryParameters3D.new()
 	probe.shape = camera_probe
-	probe.transform = Transform3D(Basis.IDENTITY,focus)
-	probe.motion = axis*zoom
+	probe.transform = Transform3D(Basis.IDENTITY, focus)
+	probe.motion = axis * eff_zoom
 	probe.collision_mask = 1
-	var cell = Vector2i(floor(hero.position.x/5),floor(hero.position.z/5))
+	var cell = Vector2i(floor(hero.position.x / 5), floor(hero.position.z / 5))
 	if cell != light_cell:
 		light_cell = cell
 		for lamp in district.lights:
-			lamp.visible = lamp.global_position.distance_squared_to(hero.position)<225
+			lamp.visible = lamp.global_position.distance_squared_to(hero.position) < 225
 	zone = district.location(hero.position)
 	if zone != "":
-		probe.motion = axis*minf(zoom,3.1)
-	var limit = get_world_3d().direct_space_state.cast_motion(probe)[0]*probe.motion.length()
-	arm_length = minf(limit,lerpf(arm_length,limit,1.0-exp(-8*dt)))
-	camera.position = focus+axis*maxf(0.12,arm_length)
+		probe.motion = axis * minf(eff_zoom, 3.1)
+	var limit = get_world_3d().direct_space_state.cast_motion(probe)[0] * probe.motion.length()
+	arm_length = minf(limit, lerpf(arm_length, limit, 1.0 - exp(-8 * dt)))
+	var shake_off = Vector3.ZERO
+	if shake_t > 0.0:
+		var s = shake_amp * (shake_t / 0.22)
+		shake_off = Vector3(randf_range(-s, s), randf_range(-s, s), 0.0)
+	camera.position = focus + axis * maxf(0.12, arm_length) + shake_off
 	camera.look_at(focus)
-	camera.fov = lerpf(camera.fov,79 if sprint else 70,1.0-exp(-5*dt))
+	var target_fov = 82.0 if chakra_dash_t > 0.0 else (79.0 if sprint else (73.5 if combat_blend > 0.5 else 70.0))
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-5 * dt))
 	update_ui()
 
 func update_ui():
 	for i in gates.size(): gates[i].visible = phase == Phase.RUN and stage == i
 	overlay.queue_redraw()
 	target.modulate = GOLD
-	target.position = teacher.position+Vector3.UP*1.4
+	target.position = teacher.position + Vector3.UP * 1.4
 	target.text = "KAKASHI"
 	match phase:
 		Phase.BRIEF:
 			objective = "Habla con Kakashi  [F]"
 		Phase.RUN:
-			target.position = gates[stage].position+Vector3.UP*1.8
-			target.text = "SELLO  %d" % (stage+1)
+			target.position = gates[stage].position + Vector3.UP * 1.8
+			target.text = "SELLO  %d" % (stage + 1)
 			objective = "Cruza los aros dorados     %d / 3" % stage
 		Phase.FIGHT:
-			target.position = rival.position+Vector3.UP*2.4
-			target.text = "¡ESQUIVA!" if windup>0 else "SASUKE"
-			target.modulate = RED
-			objective = "Derrota a Sasuke    •    %d PV" % enemy
-		Phase.WON,Phase.LOST:
+			var t = _preferred_target()
+			if t != null:
+				target.position = t.body.position + Vector3.UP * 2.55
+				target.text = ""
+				var alive_n = alive_enemies().size()
+				var label_target = t.id_name if alive_n == 1 else ("%d rivales" % alive_n)
+				objective = "Derrota a %s    •    %d PV" % [label_target, enemy]
+		Phase.WON, Phase.LOST:
 			target.text = ""
 			objective = ("MISIÓN CUMPLIDA" if phase == Phase.WON else "DERROTA") + "\nR   Repetir el reto"
 	if target.text != "":
-		var diff = target.position-hero.position
-		var bearing = wrapf(atan2(diff.x,-diff.z)+yaw,-PI,PI)
-		objective += "\n%s   %d m" % [("Izquierda" if bearing<0 else "Derecha") if abs(bearing)>0.25 else "Frente",diff.length()]
+		var diff = target.position - hero.position
+		var bearing = wrapf(atan2(diff.x, -diff.z) + yaw, -PI, PI)
+		objective += "\n%s   %d m" % [("Izquierda" if bearing < 0 else "Derecha") if abs(bearing) > 0.25 else "Frente", diff.length()]
+	elif phase == Phase.FIGHT:
+		var t = _preferred_target()
+		if t != null:
+			var lock_txt = "Fijado: " + t.id_name if locked_enemy != null else "Tab  Fijar objetivo"
+			objective += "\n%s   ·   %d m" % [lock_txt, hero.position.distance_to(t.body.position)]
 
 # Blender timeline, in frames at 24 fps. One separator frame between clips.
 const CLIPS = {
-	"idle":48, "walk":20, "run":16, "jump":20, "land":8,
-	"jab":8, "cross":8, "kick":8, "charge":24, "rasengan":16,
-	"evade":6, "hurt":8, "climb":16, "fall":24
+	"idle": 48, "walk": 20, "run": 16, "jump": 20, "land": 8,
+	"jab": 8, "cross": 8, "kick": 8, "charge": 24, "rasengan": 16,
+	"evade": 6, "hurt": 8, "climb": 16, "fall": 24,
+	"guard": 12, "launch": 10, "air_hit": 8, "throw": 8, "getup": 12
 }
 var animator: AnimationPlayer
 var combo = 0
@@ -454,81 +1080,84 @@ var landing = 0.0
 
 func setup_motion(model):
 	setup_rasengan(model)
-	animator = model.find_children("*","AnimationPlayer")[0]
+	animator = model.find_children("*", "AnimationPlayer")[0]
 	var source = animator.get_animation("Object_582")
 	var library = AnimationLibrary.new()
 	var start = 1 # Blender starts the timeline on frame one.
 	for id in CLIPS:
 		var clip = Animation.new()
-		clip.length = CLIPS[id]/24.0
+		clip.length = CLIPS[id] / 24.0
 		for i in source.get_track_count():
 			var kind = source.track_get_type(i)
 			if kind not in [Animation.TYPE_ROTATION_3D, Animation.TYPE_POSITION_3D, Animation.TYPE_SCALE_3D]: continue
 			var track = clip.add_track(kind)
-			clip.track_set_path(track,source.track_get_path(i))
-			for f in range(CLIPS[id]+1):
-				var time = (start+f)/24.0
+			clip.track_set_path(track, source.track_get_path(i))
+			for f in range(CLIPS[id] + 1):
+				var time = (start + f) / 24.0
 				var value
 				match kind:
-					Animation.TYPE_ROTATION_3D: value = source.rotation_track_interpolate(i,time)
-					Animation.TYPE_POSITION_3D: value = source.position_track_interpolate(i,time)
-					Animation.TYPE_SCALE_3D: value = source.scale_track_interpolate(i,time)
+					Animation.TYPE_ROTATION_3D: value = source.rotation_track_interpolate(i, time)
+					Animation.TYPE_POSITION_3D: value = source.position_track_interpolate(i, time)
+					Animation.TYPE_SCALE_3D: value = source.scale_track_interpolate(i, time)
 				# Keep the stance height consistent with the ankle targets in Blender.
 				if kind == Animation.TYPE_POSITION_3D and source.track_get_path(i).get_subname(0) == &"_rootJoint":
-					var cycle = TAU*f/CLIPS[id]
+					var cycle = TAU * f / CLIPS[id]
 					match id:
 						"idle": value.z = -0.073
-						"charge": value.z = -0.59
+						"charge", "guard": value.z = -0.59 if id == "charge" else -0.45
 						"walk": value.z = -0.39
-						"run","climb": value.z = -0.49 + 0.13*maxf(0,-cos(2*cycle-1.38))
-						"land": value.z = -0.09 - 0.69*pow(sin(cycle/2),2)
+						"run", "climb": value.z = -0.49 + 0.13 * maxf(0, -cos(2 * cycle - 1.38))
+						"land": value.z = -0.09 - 0.69 * pow(sin(cycle / 2), 2)
 						"jump": value.z = -0.19
 						"evade": value.z = -0.75
-						"jab","cross","kick","rasengan","hurt": value.z = -0.23
-				clip.track_insert_key(track,f/24.0,value)
-				if source.track_get_key_count(i)==1 and kind != Animation.TYPE_POSITION_3D: break
-			if id in ["idle","charge","walk","run","climb"] and clip.track_get_key_count(track)>2:
-				var last = clip.track_get_key_count(track)-1
-				var seam = clip.track_get_key_value(track,0)
-				clip.track_set_key_value(track,last,seam)
-		if id in ["idle","walk","run","charge","climb"]: clip.loop_mode = Animation.LOOP_LINEAR
-		library.add_animation(id,clip)
-		start += CLIPS[id]+1
-	animator.add_animation_library("ninja",library)
+						"jab", "cross", "kick", "rasengan", "hurt", "launch", "air_hit", "throw": value.z = -0.23
+						"getup": value.z = lerpf(-0.65, -0.073, float(f) / float(CLIPS[id]))
+				clip.track_insert_key(track, f / 24.0, value)
+				if source.track_get_key_count(i) == 1 and kind != Animation.TYPE_POSITION_3D: break
+			if id in ["idle", "charge", "walk", "run", "climb", "guard"] and clip.track_get_key_count(track) > 2:
+				var last = clip.track_get_key_count(track) - 1
+				var seam = clip.track_get_key_value(track, 0)
+				clip.track_set_key_value(track, last, seam)
+		if id in ["idle", "walk", "run", "charge", "climb", "guard"]: clip.loop_mode = Animation.LOOP_LINEAR
+		library.add_animation(id, clip)
+		start += CLIPS[id] + 1
+	animator.add_animation_library("ninja", library)
 
-func animate_hero(speed,dt):
-	hurt -= dt
-	landing -= dt
+func animate_hero(speed, dt):
+	hurt = maxf(0.0, hurt - dt)
+	landing = maxf(0.0, landing - dt)
 	var id = "idle"
-	if phase == Phase.LOST: id = "fall"
-	elif hurt > 0: id = "hurt"
-	elif dodge > 0.55: id = "evade"
-	elif attack > 0: id = move_name
+	if phase == Phase.LOST or knockdown_t > 0.0: id = "fall"
+	elif getup_t > 0.0: id = "getup"
+	elif hurt > 0.0 or guard_broken > 0.0: id = "hurt"
+	elif dodge > 0.55 or chakra_dash_t > 0.0: id = "evade"
+	elif attack > 0.0 and move_name != "": id = move_name
+	elif guarding: id = "guard"
 	elif climbing: id = "climb"
 	elif water_step: id = "run"
 	elif not hero.is_on_floor(): id = "jump"
-	elif landing > 0: id = "land"
+	elif landing > 0.0: id = "land"
 	elif Input.is_key_pressed(KEY_C): id = "charge"
 	elif speed > 3.6: id = "run"
 	elif speed > 0.15: id = "walk"
 	animator.speed_scale = 1.0
 	# A full cycle advances by the stride length authored in Blender at 0.31 scale.
-	if id in ["walk","run","climb"]:
-		var stride = {"walk":5.5,"run":10.8,"climb":8.5}[id]*0.31
-		animator.speed_scale = clampf(speed*CLIPS[id]/(24.0*stride),0.18,2.0)
+	if id in ["walk", "run", "climb"]:
+		var stride = {"walk": 5.5, "run": 10.8, "climb": 8.5}[id] * 0.31
+		animator.speed_scale = clampf(speed * CLIPS[id] / (24.0 * stride), 0.18, 2.0)
 
 	orb.visible = id == "rasengan"
 	if orb.visible:
-		orb.rotate_z(dt*16)
-		orb.scale = Vector3.ONE*(0.4+sin(attack*PI/0.65))
-	var clip = "ninja/"+id
+		orb.rotate_z(dt * 16)
+		orb.scale = Vector3.ONE * (0.4 + sin(attack * PI / 0.65))
+	var clip = "ninja/" + id
 	if animator.assigned_animation != clip:
-		animator.play(clip,0.14 if id in ["idle","run","walk"] else 0.065)
+		animator.play(clip, 0.14 if id in ["idle", "run", "walk"] else 0.065)
 
 var orb = MeshInstance3D.new()
 
 func setup_rasengan(model):
-	var skeleton = model.find_children("*","Skeleton3D")[0]
+	var skeleton = model.find_children("*", "Skeleton3D")[0]
 	var palm = BoneAttachment3D.new()
 	skeleton.add_child(palm)
 	palm.bone_name = "DEF-hand.R_0676"
@@ -539,8 +1168,8 @@ func setup_rasengan(model):
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color = BLUE
 	orb.material_override = mat
-	for angle in [0.0,1.1,2.2]:
-		var arc = effect(Vector3.ZERO,Color.WHITE,0.62)
-		arc.reparent(orb,false)
+	for angle in [0.0, 1.1, 2.2]:
+		var arc = effect(Vector3.ZERO, Color.WHITE, 0.62)
+		arc.reparent(orb, false)
 		arc.rotation.x = angle
 	orb.hide()

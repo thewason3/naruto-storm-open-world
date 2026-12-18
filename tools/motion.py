@@ -128,6 +128,12 @@ clip(6,lambda t:pose(28+16*sin(pi*t),21,.69,(-50,14,40),(-66,14,39),((47,80),(28
 clip(8,lambda t:pose(-28*sin(pi*t),18,.26,(-29,41,50),(-20,35,55)))
 clip(16,lambda t:stride(t,2),1)
 clip(24,lambda t:pose(5,0,2.84*t*t,(-10,15,36),(-10,15,38),((8,17),(4,9)),-6,-87*t*t))
+# Phase 3 combat clips appended after existing timeline (preserves Beta 04 offsets)
+clip(12,lambda t:pose(12+1.5*sin(2*pi*t),-12,.24,(52,108,6),(48,112,8),((24,42),(14,38))),2)
+clip(10,lambda t:pose(-18*sin(pi*t)**2,-24*sin(pi*t)**2,.12,(24+48*sin(pi*t)**2,50,24),(-20,65,22),((16,28),(18+98*sin(pi*t)**2,36-28*sin(pi*t)**2))),1)
+clip(8,lambda t:pose(16-24*sin(pi*t)**2,42*sin(pi*t)**2,.15,(-24,52,32),(34+66*sin(pi*t)**2,62-56*sin(pi*t)**2,26),((36,60),(18+64*sin(pi*t)**2,32))),1)
+clip(8,lambda t:pose(10+12*sin(pi*t)**2,34*sin(pi*t)**2,.16,(-18,62,20),(30+74*sin(pi*t)**2,76-70*sin(pi*t)**2,16),((18,30),(10,26))),1)
+clip(12,lambda t:pose(14*t,0,.2,(-12+32*t,45,22),(-12+32*t,45,22),((26,48),(18,42)),0,-84*(1-t)**1.6),2)
 scene.frame_end=frame-1
 scene.frame_set(1)
 print('ROOT',bones['root'].head,rig.matrix_world,bones['DEF-foot.L'].head)
