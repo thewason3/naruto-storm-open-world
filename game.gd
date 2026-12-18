@@ -82,6 +82,10 @@ var atk_heavy = false
 var atk_special = false
 var atk_is_throw = false
 var atk_hit_set := {}
+var queued_action = "" # Input buffer for buttery Storm combos ("combo", "rasengan", "launch")
+var hitstop_t = 0.0
+var rasengan_rush_t = 0.0
+var rasengan_dir = Vector3.ZERO
 
 # AI difficulty & multi-enemy challenge (Beta 05.3)
 var ai_difficulty = 1 # 0=Genin, 1=Chunin, 2=Jonin
@@ -336,6 +340,9 @@ func reset():
 	atk_dur = 0.0
 	attack = 0.0
 	move_name = ""
+	queued_action = ""
+	hitstop_t = 0.0
+	rasengan_rush_t = 0.0
 	dodge = 0.0
 	windup = 0.0
 	recovery = 0.0
@@ -617,35 +624,39 @@ func do_launch_or_chase():
 		return
 	var target_e = _preferred_target()
 	# Air Chase if target is airborne!
-	if target_e != null and target_e.is_airborne() and hero.position.distance_to(target_e.body.position) < 12.0:
+	if target_e != null and target_e.is_airborne() and hero.position.distance_to(target_e.body.position) < 14.0:
 		air_chase_t = 0.24
 		attack = 0.0
 		atk_hit_done = true
+		queued_action = ""
 		var to_e = (target_e.body.position + Vector3.UP * 0.2) - hero.position
 		face(hero, to_e)
-		hero.velocity = to_e.normalized() * 16.0
-		hero.velocity.y = maxf(hero.velocity.y, 7.2)
+		hero.velocity = to_e.normalized() * 17.0
+		hero.velocity.y = maxf(hero.velocity.y, 7.4)
 		jumps = 1
 		vfx.spawn_chakra_aura(hero.position, GOLD, 5)
 		sfx.play_sfx("dash", 1.35)
 		return
-	if attack > 0.0:
+	# Storm cancel: allow launching right after a melee hit lands, or buffer if mid-windup
+	if attack > 0.0 and not (atk_hit_done and not atk_special):
+		queued_action = "launch"
 		return
 	# Launcher uppercut
+	queued_action = ""
 	move_name = "launch"
-	attack = 0.40
-	atk_dur = 0.40
-	atk_hit_at = 0.17
+	attack = 0.36
+	atk_dur = 0.36
+	atk_hit_at = 0.14
 	atk_hit_done = false
 	atk_hit_set.clear()
 	atk_dmg = 14
-	atk_reach = 2.85
-	atk_knock = 2.4
-	atk_launch = 10.6
+	atk_reach = 2.95
+	atk_knock = 2.2
+	atk_launch = 10.8
 	atk_heavy = false
 	atk_special = false
 	atk_is_throw = false
-	if target_e != null and hero.position.distance_to(target_e.body.position) < 5.0:
+	if target_e != null and hero.position.distance_to(target_e.body.position) < 6.0:
 		face(hero, target_e.body.position - hero.position)
 	sfx.play_sfx("swing", 1.2)
 
@@ -658,51 +669,76 @@ func _preferred_target():
 	return al[0]
 
 func strike(special):
-	if attack > 0.0 or phase == Phase.LOST or guard_broken > 0.0 or knockdown_t > 0.0 or getup_t > 0.0 or (special and chakra < 35.0):
+	if phase == Phase.LOST or guard_broken > 0.0 or knockdown_t > 0.0 or getup_t > 0.0:
 		return
+	if special and chakra < 35.0:
+		return
+	# Storm cancel & input buffering:
+	# - Rasengan cancels melee recovery right after impact (combo -> Rasengan!)
+	# - Pressing Combo during late animation buffers the next hit seamlessly!
+	if attack > 0.0:
+		if special and atk_hit_done and not atk_special:
+			pass # Allow immediate combo-to-Rasengan cancel!
+		elif not special and atk_hit_done and not atk_special and attack <= 0.14:
+			pass # Tight Storm combo chain window!
+		else:
+			queued_action = "rasengan" if special else "combo"
+			return
+
+	queued_action = ""
 	var airborne = not hero.is_on_floor() and not climbing and not water_step
+	var t = _preferred_target()
 	if special:
 		combo = 0
 		air_combo = 0
 		move_name = "rasengan"
-		attack = 0.65
-		atk_dur = 0.65
-		atk_hit_at = 0.28
+		attack = 0.72
+		atk_dur = 0.72
+		atk_hit_at = 0.24
 		atk_dmg = 34
 		atk_reach = 5.0
-		atk_knock = 10.5
-		atk_launch = 3.2
+		atk_knock = 11.5
+		atk_launch = 3.8
 		atk_heavy = true
 		atk_special = true
 		chakra -= 35.0
-		sfx.play_sfx("rasengan", 1.0, -3.0)
+		rasengan_rush_t = 0.52
+		if t != null and hero.position.distance_to(t.body.position) < 22.0:
+			var to_t = t.body.position - hero.position
+			to_t.y = 0
+			rasengan_dir = to_t.normalized() if to_t.length() > 0.05 else hero.basis.z
+			face(hero, rasengan_dir)
+		else:
+			rasengan_dir = hero.basis.z
+		vfx.spawn_chakra_aura(hero.position, BLUE, 8)
+		sfx.play_sfx("rasengan", 1.0, -2.0)
 	elif airborne:
 		move_name = "air_hit"
 		air_combo = (air_combo + 1) % 3
 		var is_finisher = (air_combo == 0)
-		attack = 0.30
-		atk_dur = 0.30
-		atk_hit_at = 0.12
+		attack = 0.26
+		atk_dur = 0.26
+		atk_hit_at = 0.10
 		atk_dmg = 16 if is_finisher else 12
-		atk_reach = 2.85
+		atk_reach = 2.95
 		atk_knock = 8.5 if is_finisher else 2.2
 		atk_launch = -5.5 if is_finisher else 4.2
 		atk_heavy = is_finisher
 		atk_special = false
-		hero.velocity.y = maxf(hero.velocity.y, 4.0)
+		hero.velocity.y = maxf(hero.velocity.y, 4.4)
 		sfx.play_sfx("swing", 1.15)
 	else:
-		if clock - last_hit > 0.85:
+		if clock - last_hit > 0.95:
 			combo = 0
 		move_name = ["jab", "cross", "kick"][combo]
 		var is_finisher = (combo == 2)
 		combo = (combo + 1) % 3
-		attack = 0.34 if is_finisher else 0.30
+		attack = 0.30 if is_finisher else 0.24
 		atk_dur = attack
-		atk_hit_at = 0.15 if is_finisher else 0.12
+		atk_hit_at = 0.13 if is_finisher else 0.10
 		atk_dmg = 12
 		atk_reach = 2.7
-		atk_knock = 7.8 if is_finisher else 3.0
+		atk_knock = 8.2 if is_finisher else 2.6
 		atk_launch = 0.0
 		atk_heavy = is_finisher
 		atk_special = false
@@ -712,13 +748,12 @@ func strike(special):
 	atk_hit_done = false
 	atk_is_throw = false
 	atk_hit_set.clear()
-	# Auto-orient toward locked or nearby enemy when attacking
-	var t = _preferred_target()
-	if t != null and hero.position.distance_to(t.body.position) < maxf(atk_reach + 2.5, 6.0):
+	if t != null and hero.position.distance_to(t.body.position) < maxf(atk_reach + 3.0, 7.5):
 		face(hero, t.body.position - hero.position)
 
 func _resolve_hero_attack():
 	atk_hit_done = true
+	rasengan_rush_t = 0.0
 	if atk_is_throw:
 		var origin = hero.position + Vector3.UP * 1.18 + hero.basis.z * 0.55
 		var t_aim = _preferred_target()
@@ -731,7 +766,10 @@ func _resolve_hero_attack():
 
 	pulse(hero.position, BLUE if atk_special else GOLD, atk_reach * (0.95 if atk_special else 0.65))
 	if atk_special:
-		vfx.spawn_burst(hero.position + hero.basis.z * 1.2 + Vector3.UP * 1.0, BLUE, 14, 7.5, 0.95, 2.2)
+		var blast_pos = hero.position + hero.basis.z * 1.1 + Vector3.UP * 1.0
+		pulse(blast_pos, Color.WHITE, 2.2)
+		vfx.spawn_burst(blast_pos, BLUE, 20, 9.0, 1.15, 2.6)
+		vfx.spawn_burst(blast_pos, Color.WHITE, 10, 6.0, 0.75, 2.0)
 	# Allow starting the duel immediately if the player attacks Sasuke directly in Konoha
 	if phase == Phase.BRIEF:
 		var near = _preferred_target()
@@ -741,6 +779,7 @@ func _resolve_hero_attack():
 	if phase != Phase.FIGHT:
 		return
 	var fwd = hero.basis.z
+	var hit_landed = false
 	for e in alive_enemies():
 		if atk_hit_set.has(e): continue
 		var delta = e.body.position - hero.position
@@ -756,13 +795,18 @@ func _resolve_hero_attack():
 		atk_hit_set[e] = true
 		var res = e.receive_hit(self, atk_dmg, dir, atk_knock, atk_launch, atk_heavy, not atk_special)
 		if res == "hit":
-			pulse(e.body.position, BLUE if atk_special else RED, 1.45 if atk_heavy else 1.0)
-			vfx.spawn_burst(e.body.position + Vector3.UP * 1.0, BLUE if atk_special else GOLD, 12 if atk_heavy else 6, 7.0 if atk_heavy else 4.5, 0.9 if atk_heavy else 0.55, 1.8)
+			hit_landed = true
+			pulse(e.body.position, BLUE if atk_special else RED, 1.6 if atk_special else (1.35 if atk_heavy else 0.95))
+			vfx.spawn_burst(e.body.position + Vector3.UP * 1.0, BLUE if atk_special else GOLD, 16 if atk_special else (10 if atk_heavy else 6), 8.0 if atk_special else 5.2, 1.0 if atk_special else 0.6, 2.0)
 			if atk_heavy or atk_special:
-				sfx.play_sfx("hit_heavy", 1.0, -2.0)
-				add_shake(0.32 if atk_special else 0.18)
+				sfx.play_sfx("hit_heavy", 0.92 if atk_special else 1.0, -1.5)
+				add_shake(0.38 if atk_special else 0.20)
+				hitstop_t = 0.085 if atk_special else 0.055
 			else:
 				sfx.play_sfx("hit_light", randf_range(0.95, 1.12))
+				hitstop_t = 0.028
+	if hit_landed:
+		attack = minf(attack, 0.14 if not atk_special else 0.28)
 	_sync_enemy_hp_total()
 	_check_victory()
 
@@ -910,10 +954,31 @@ func _physics_process(dt):
 			sub_regen = 0.0
 			subs += 1
 
-	# Synchronized attack impact trigger (Beta 05.1)
+	# Impact hitstop freeze-frame (signature Naruto Storm punchy feel)
+	if hitstop_t > 0.0:
+		hitstop_t = maxf(0.0, hitstop_t - dt)
+		shake_t = maxf(0.0, shake_t - dt)
+		vfx.step(dt * 0.35, get_world_3d().direct_space_state, _on_projectile_hit)
+		update_ui()
+		return
+
+	# Consume buffered Storm combo/jutsu input seamlessly
+	if queued_action != "" and (attack <= 0.0 or (atk_hit_done and not atk_special and attack <= 0.10)):
+		var act = queued_action
+		queued_action = ""
+		if act == "rasengan": strike(true)
+		elif act == "launch": do_launch_or_chase()
+		elif act == "combo": strike(false)
+
+	# Synchronized attack impact trigger (Beta 05.1 + Storm Rasengan rush-to-contact)
 	if not atk_hit_done and atk_dur > 0.0:
 		var atk_elapsed = atk_dur - attack
-		if atk_elapsed >= atk_hit_at:
+		if atk_special:
+			var pt_r = _preferred_target()
+			var close_hit = pt_r != null and hero.position.distance_to(pt_r.body.position) < 2.25 and has_line_of_sight(hero.position + Vector3.UP * 1.0, pt_r.body.position + Vector3.UP * 1.0)
+			if (atk_elapsed >= 0.14 and close_hit) or atk_elapsed >= 0.44 or (pt_r == null and atk_elapsed >= atk_hit_at):
+				_resolve_hero_attack()
+		elif atk_elapsed >= atk_hit_at:
 			_resolve_hero_attack()
 
 	# Guard & guard break recovery
@@ -923,8 +988,7 @@ func _physics_process(dt):
 		if guard_broken <= 0.0:
 			guard_hp = 60.0
 	else:
-		var rmb_guard = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-		var want_guard = (Input.is_key_pressed(KEY_V) or rmb_guard or hud_guard_t > 0.0) and attack <= 0.0 and dodge <= 0.55 and knockdown_t <= 0.0 and getup_t <= 0.0 and hero.is_on_floor() and phase != Phase.LOST
+		var want_guard = (Input.is_key_pressed(KEY_V) or hud_guard_t > 0.0) and attack <= 0.0 and dodge <= 0.55 and knockdown_t <= 0.0 and getup_t <= 0.0 and hero.is_on_floor() and phase != Phase.LOST
 		guarding = want_guard
 		if not guarding:
 			guard_hp = minf(100.0, guard_hp + 18.0 * dt)
@@ -937,10 +1001,10 @@ func _physics_process(dt):
 				smat.albedo_color = Color(1.0, 0.78, 0.25, 0.34) if guard_hp < 35.0 else Color(0.28, 0.85, 1.0, 0.28)
 
 	# Knockdown & getup timers
-	if knockdown_t > 0.0 and hero.is_on_floor():
-		knockdown_t = maxf(0.0, knockdown_t - dt)
+	if knockdown_t > 0.0:
+		knockdown_t -= dt * (1.0 if hero.is_on_floor() else 0.65)
 		if knockdown_t <= 0.0:
-			getup_t = 0.45
+			getup_t = 0.40
 	elif getup_t > 0.0:
 		getup_t = maxf(0.0, getup_t - dt)
 
@@ -959,32 +1023,47 @@ func _physics_process(dt):
 		if locked_enemy != null and locked_enemy.alive:
 			face(hero, locked_enemy.body.position - hero.position)
 	if chakra_dash_t > 0.0:
-		speed = 18.5
+		speed = 19.5
 		dir = chakra_dash_dir
 		if int(clock * 30) % 2 == 0:
 			vfx.spawn_chakra_aura(hero.position, BLUE, 1)
 		var pt = _preferred_target()
-		if pt != null and hero.position.distance_to(pt.body.position) < 2.1:
+		if pt != null and hero.position.distance_to(pt.body.position) < 2.0:
 			chakra_dash_t = 0.0
 	elif atk_special and not atk_hit_done and attack > 0.0:
-		# Naruto Storm Rasengan forward lunge into target
+		# Naruto Storm Rasengan high-speed rush straight into target (up to 18m!)
 		var pt = _preferred_target()
-		if pt != null and hero.position.distance_to(pt.body.position) < 12.0:
+		if pt != null and hero.position.distance_to(pt.body.position) < 18.0 and has_line_of_sight(hero.position + Vector3.UP * 1.0, pt.body.position + Vector3.UP * 1.0):
 			var to_p = pt.body.position - hero.position
 			to_p.y = 0
-			if to_p.length() > 1.75:
-				dir = to_p.normalized()
-				face(hero, dir)
-				speed = 13.5
+			if to_p.length() > 1.5:
+				rasengan_dir = to_p.normalized()
+				face(hero, rasengan_dir)
+				dir = rasengan_dir
+				speed = 20.0
 			else:
 				speed = 0.0
 		else:
-			dir = hero.basis.z
-			speed = 11.0
-		if int(clock * 25) % 2 == 0:
-			vfx.spawn_chakra_aura(hero.position, BLUE, 1)
+			dir = rasengan_dir if rasengan_dir != Vector3.ZERO else hero.basis.z
+			speed = 16.0
+		if int(clock * 30) % 2 == 0:
+			vfx.spawn_chakra_aura(hero.position, BLUE, 2)
+			vfx.spawn_dust(hero.position, 1, 0.7)
+	elif attack > 0.0 and not atk_hit_done and not atk_is_throw:
+		# Storm melee step-in magnetism so combos glue onto the enemy
+		var pt = _preferred_target()
+		if pt != null:
+			var to_p = pt.body.position - hero.position
+			to_p.y = 0
+			var d_len = to_p.length()
+			if d_len > 1.35 and d_len < 5.5 and has_line_of_sight(hero.position + Vector3.UP * 1.0, pt.body.position + Vector3.UP * 1.0):
+				dir = to_p.normalized()
+				face(hero, dir)
+				speed = 8.5
+			else:
+				speed = 1.5
 	elif dodge > 0.55:
-		speed = 17.0
+		speed = 17.5
 		dir = dodge_dir if dodge_dir != Vector3.ZERO else -hero.basis.z
 	elif attack <= 0.0 and dir != Vector3.ZERO and knockdown_t <= 0.0 and getup_t <= 0.0 and guard_broken <= 0.0:
 		hero.rotation.y = lerp_angle(hero.rotation.y, atan2(dir.x, dir.z), 1.0 - exp(-22 * dt))
@@ -995,7 +1074,7 @@ func _physics_process(dt):
 	var accel = 88.0 if hero.is_on_floor() else 48.0
 	if dir.is_zero_approx() and hero.is_on_floor(): accel = 200.0
 	motion = motion.move_toward(dir * speed, accel * dt)
-	if dodge > 0.55 or chakra_dash_t > 0.0 or phase == Phase.LOST:
+	if dodge > 0.55 or chakra_dash_t > 0.0 or (atk_special and not atk_hit_done) or phase == Phase.LOST:
 		motion = dir * speed
 	knock_vel = knock_vel.move_toward(Vector3.ZERO, 16.0 * dt)
 	var move_total = motion + knock_vel
@@ -1228,8 +1307,9 @@ func animate_hero(speed, dt):
 
 	orb.visible = id == "rasengan"
 	if orb.visible:
-		orb.rotate_z(dt * 16)
-		orb.scale = Vector3.ONE * (0.4 + sin(attack * PI / 0.65))
+		orb.rotate_z(dt * 22)
+		var p = clampf(attack / maxf(0.1, atk_dur), 0.0, 1.0)
+		orb.scale = Vector3.ONE * (0.55 + 0.85 * sin(p * PI))
 	var clip = "ninja/" + id
 	if animator.assigned_animation != clip:
 		animator.play(clip, 0.14 if id in ["idle", "run", "walk"] else 0.065)
