@@ -58,6 +58,7 @@ var dodge_dir := Vector3.ZERO
 var knock_vel := Vector3.ZERO
 var combo_step := 0
 var ai_cd := 0.4
+var ai_react_cd := 0.0
 var ai_charge_t := 0.0
 var ai_guard_t := 0.0
 var ai_strafe_t := 0.0
@@ -289,6 +290,7 @@ func reset(diff: int):
 	knock_vel = Vector3.ZERO
 	combo_step = 0
 	ai_cd = 0.35
+	ai_react_cd = 0.6
 	ai_charge_t = 0.0
 	ai_guard_t = 0.0
 	ai_strafe_t = 0.0
@@ -411,6 +413,9 @@ func receive_hit(game, dmg: int, knock_dir: Vector3, knock_force: float, launch_
 		guarding = false
 		if guard_shield: guard_shield.hide()
 		if chidori_orb: chidori_orb.hide()
+		if animator and animator.has_animation("sasuke/fall"):
+			animator.play("sasuke/fall", 0.08)
+		_update_overhead(false)
 	return "hit"
 
 func _steer_around_walls(space: PhysicsDirectSpaceState3D, desired_dir: Vector3) -> Vector3:
@@ -467,15 +472,15 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 	# Timers
 	hurt_t = maxf(0.0, hurt_t - dt)
 	ai_cd = maxf(0.0, ai_cd - dt)
+	ai_react_cd = maxf(0.0, ai_react_cd - dt)
 	ai_strafe_t = maxf(0.0, ai_strafe_t - dt)
 	dodge_t = maxf(0.0, dodge_t - dt)
 
-	# Knockdown & recovery
+	# Knockdown & recovery (always decrements so enemy can never get stuck knocked down)
 	if knockdown_t > 0.0:
-		if body.is_on_floor():
-			knockdown_t -= dt
-			if knockdown_t <= 0.0:
-				getup_t = 0.50
+		knockdown_t -= dt * (1.0 if body.is_on_floor() else 0.65)
+		if knockdown_t <= 0.0:
+			getup_t = 0.42
 		knock_vel = knock_vel.move_toward(Vector3.ZERO, 12.0 * dt)
 		body.velocity.x = knock_vel.x
 		body.velocity.z = knock_vel.z
@@ -548,17 +553,18 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 	else:
 		guarding = false
 		game.face(body, flat_to)
-		# Reactive defense when player attacks nearby
-		var guard_prob = [0.15, 0.38, 0.62][diff] + (0.15 if style == Style.DEFENSIVE else 0.0)
-		var evade_prob = [0.10, 0.28, 0.48][diff] + (0.12 if style == Style.OFFENSIVE else 0.0)
-		if game.attack > 0.0 and flat_dist < 4.5 and ai_cd <= 0.0:
+		# Reactive defense checked ONCE per attack reaction window (never spammed per frame!)
+		if game.attack > 0.0 and flat_dist < 4.5 and ai_react_cd <= 0.0:
+			ai_react_cd = [2.2, 1.5, 0.95][diff]
+			var guard_prob = [0.12, 0.26, 0.45][diff] + (0.12 if style == Style.DEFENSIVE else 0.0)
+			var evade_prob = [0.08, 0.16, 0.28][diff] + (0.10 if style == Style.OFFENSIVE else 0.0)
 			var roll = randf()
 			if roll < guard_prob and guard_hp > 25.0:
-				ai_guard_t = 0.42
-				ai_cd = 0.45
+				ai_guard_t = 0.36
+				ai_cd = 0.40
 			elif roll < guard_prob + evade_prob and chakra >= 12.0:
 				chakra -= 12.0
-				dodge_t = 0.24
+				dodge_t = 0.22
 				dodge_dir = dir_to.rotated(Vector3.UP, PI * 0.5 * strafe_sign)
 				strafe_sign = -strafe_sign
 				game.vfx.spawn_dust(body.position, 4, 0.8)

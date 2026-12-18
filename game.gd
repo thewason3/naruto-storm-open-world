@@ -182,8 +182,7 @@ func _ready():
 	hud.add_child(overlay)
 	visual_origin = hero.get_child(1).position
 	camera_probe.radius = 0.18
-	if not OS.has_feature("web"):
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	reset()
 	active = true
 
@@ -407,12 +406,12 @@ func select_enemy_at_screen_pos(screen_pos: Vector2) -> bool:
 	var ray_o = camera.project_ray_origin(screen_pos)
 	var ray_d = camera.project_ray_normal(screen_pos)
 	var best_e = null
-	var best_d = 1.65
+	var best_d = 1.9
 	for e in alive_enemies():
 		var p = e.body.position + Vector3.UP * 1.0
 		var v = p - ray_o
 		var proj = v.dot(ray_d)
-		if proj < 0.5 or proj > 45.0: continue
+		if proj < 0.5 or proj > 48.0: continue
 		var perp = (v - ray_d * proj).length()
 		if perp < best_d:
 			best_d = perp
@@ -453,39 +452,28 @@ func toggle_multi_enemy():
 func _input(event):
 	if not active: return
 	if event is InputEventMouseMotion:
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or right_dragging:
-			yaw -= event.relative.x * 0.003
-			pitch = clampf(pitch + event.relative.y * 0.003, -0.18, 1.1)
+		if right_dragging:
+			yaw -= event.relative.x * 0.004
+			pitch = clampf(pitch + event.relative.y * 0.004, -0.18, 1.1)
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_RIGHT:
-			if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
-				right_dragging = event.pressed
+			right_dragging = event.pressed
 		if event.pressed:
 			match event.button_index:
 				MOUSE_BUTTON_WHEEL_UP: zoom = maxf(2.6, zoom - 0.45)
 				MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(8.5, zoom + 0.45)
 				MOUSE_BUTTON_LEFT:
-					if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
-						if overlay.handle_click(event.position):
-							return
-						if select_enemy_at_screen_pos(event.position):
-							return
-						Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-					else:
-						# Quick melee combo with Left Click when camera is captured
-						strike(false)
+					if overlay.handle_click(event.position):
+						return
+					if select_enemy_at_screen_pos(event.position):
+						return
 				MOUSE_BUTTON_MIDDLE:
 					toggle_lock_on()
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	match event.keycode:
 		KEY_ESCAPE:
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			locked_enemy = null
 			right_dragging = false
-		KEY_ALT:
-			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-			else:
-				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		KEY_M: map_open = !map_open
 		KEY_N: daylight = fmod(daylight + 0.5, 1.0)
 		KEY_H:
@@ -618,11 +606,9 @@ func do_kunai_throw() -> bool:
 	atk_is_throw = true
 	atk_special = false
 	move_name = "throw"
-	if locked_enemy != null and locked_enemy.alive:
-		face(hero, locked_enemy.body.position - hero.position)
-	else:
-		var aim_pt = aim_point_from_camera()
-		face(hero, aim_pt - hero.position)
+	var t_aim = _preferred_target()
+	if t_aim != null and hero.position.distance_to(t_aim.body.position) < 34.0:
+		face(hero, t_aim.body.position - hero.position)
 	sfx.play_sfx("kunai", 1.05)
 	return true
 
@@ -735,23 +721,26 @@ func _resolve_hero_attack():
 	atk_hit_done = true
 	if atk_is_throw:
 		var origin = hero.position + Vector3.UP * 1.18 + hero.basis.z * 0.55
-		var aim: Vector3
-		if locked_enemy != null and locked_enemy.alive and hero.position.distance_to(locked_enemy.body.position) < 34.0:
-			aim = ((locked_enemy.body.position + Vector3.UP * 1.05) - origin).normalized()
-		else:
-			var target_pt = aim_point_from_camera()
-			aim = (target_pt - origin).normalized()
-			if aim.length_squared() < 0.001:
-				aim = hero.basis.z
+		var t_aim = _preferred_target()
+		var aim = hero.basis.z
+		if t_aim != null and hero.position.distance_to(t_aim.body.position) < 34.0:
+			aim = ((t_aim.body.position + Vector3.UP * 1.05) - origin).normalized()
 		vfx.spawn_projectile(origin, aim, hero, 8, kunai_toggle)
 		kunai_toggle = !kunai_toggle
 		return
 
-	pulse(hero.position, BLUE if atk_special else GOLD, atk_reach * (0.85 if atk_special else 0.65))
+	pulse(hero.position, BLUE if atk_special else GOLD, atk_reach * (0.95 if atk_special else 0.65))
+	if atk_special:
+		vfx.spawn_burst(hero.position + hero.basis.z * 1.2 + Vector3.UP * 1.0, BLUE, 14, 7.5, 0.95, 2.2)
+	# Allow starting the duel immediately if the player attacks Sasuke directly in Konoha
+	if phase == Phase.BRIEF:
+		var near = _preferred_target()
+		if near != null and hero.position.distance_to(near.body.position) < maxf(atk_reach + 1.5, 6.0):
+			phase = Phase.FIGHT
+			locked_enemy = near
 	if phase != Phase.FIGHT:
 		return
 	var fwd = hero.basis.z
-	var landed_any = false
 	for e in alive_enemies():
 		if atk_hit_set.has(e): continue
 		var delta = e.body.position - hero.position
@@ -765,18 +754,15 @@ func _resolve_hero_attack():
 		if not atk_special and fwd.dot(dir) < 0.15 and flat.length() > 1.05:
 			continue
 		atk_hit_set[e] = true
-		var res = e.receive_hit(self, atk_dmg, dir, atk_knock, atk_launch, atk_heavy, true)
+		var res = e.receive_hit(self, atk_dmg, dir, atk_knock, atk_launch, atk_heavy, not atk_special)
 		if res == "hit":
-			landed_any = true
-			pulse(e.body.position, BLUE if atk_special else RED, 1.35 if atk_heavy else 1.0)
-			vfx.spawn_burst(e.body.position + Vector3.UP * 1.0, BLUE if atk_special else GOLD, 10 if atk_heavy else 6, 6.5 if atk_heavy else 4.5, 0.85 if atk_heavy else 0.55, 1.8)
+			pulse(e.body.position, BLUE if atk_special else RED, 1.45 if atk_heavy else 1.0)
+			vfx.spawn_burst(e.body.position + Vector3.UP * 1.0, BLUE if atk_special else GOLD, 12 if atk_heavy else 6, 7.0 if atk_heavy else 4.5, 0.9 if atk_heavy else 0.55, 1.8)
 			if atk_heavy or atk_special:
 				sfx.play_sfx("hit_heavy", 1.0, -2.0)
 				add_shake(0.32 if atk_special else 0.18)
 			else:
 				sfx.play_sfx("hit_light", randf_range(0.95, 1.12))
-		elif res == "guard_break":
-			landed_any = true
 	_sync_enemy_hp_total()
 	_check_victory()
 
@@ -980,6 +966,23 @@ func _physics_process(dt):
 		var pt = _preferred_target()
 		if pt != null and hero.position.distance_to(pt.body.position) < 2.1:
 			chakra_dash_t = 0.0
+	elif atk_special and not atk_hit_done and attack > 0.0:
+		# Naruto Storm Rasengan forward lunge into target
+		var pt = _preferred_target()
+		if pt != null and hero.position.distance_to(pt.body.position) < 12.0:
+			var to_p = pt.body.position - hero.position
+			to_p.y = 0
+			if to_p.length() > 1.75:
+				dir = to_p.normalized()
+				face(hero, dir)
+				speed = 13.5
+			else:
+				speed = 0.0
+		else:
+			dir = hero.basis.z
+			speed = 11.0
+		if int(clock * 25) % 2 == 0:
+			vfx.spawn_chakra_aura(hero.position, BLUE, 1)
 	elif dodge > 0.55:
 		speed = 17.0
 		dir = dodge_dir if dodge_dir != Vector3.ZERO else -hero.basis.z

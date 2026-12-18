@@ -11,7 +11,7 @@ const SKILLS = [
 	["rasengan", "3", "Rasengan", "35 CH"],
 	["kunai", "4", "Kunai", "5 CH"],
 	["dash", "5", "Impulso", "12 CH"],
-	["guard", "Der", "Bloqueo", "Mantén"],
+	["guard", "V", "Bloqueo", "Mantén"],
 	["sub", "6", "Tronco", "× 4"],
 	["dash", "X", "Esquiva", "15 CH"],
 	["charge", "C", "Cargar", "Mantén"],
@@ -69,15 +69,6 @@ func _draw():
 	if not game or not game.active: return
 	var g = game
 	click_zones.clear()
-
-	# Center aim reticle (cursor/mira central) when camera is captured
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not g.map_open:
-		var c = Vector2(640, 360)
-		var r_col = Color("ffca59") if g.locked_enemy != null else Color(1.0, 0.98, 0.9, 0.85)
-		draw_circle(c, 2.2, r_col)
-		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			draw_line(c + dir * 6.0, c + dir * 13.0, Color("090b11"), 3.5, true)
-			draw_line(c + dir * 6.5, c + dir * 12.5, r_col, 1.8, true)
 
 	# Left player plate (HP, Chakra, Guard, 4 Substitution Logs)
 	plate(39, 20, 326, 124)
@@ -197,15 +188,14 @@ func _draw():
 	# Bottom left & right quick control hints
 	plate(16, 641, 224, 66)
 	word("WASD Mover · F Hablar", 16, 665, 224, 13)
-	word("Alt/Esc Cursor · H/R UI", 16, 688, 224, 13, MUTED)
+	word("Clic Der Cámara · H/R UI", 16, 688, 224, 13, MUTED)
 	plate(1040, 641, 224, 66)
-	var hint = "1-6 Poderes · Clic atacar"
+	var hint = "Clic en rival o poderes"
 	if g.climbing: hint = "Trepando  −16 CH/s"
 	elif g.water_step: hint = "Sobre agua  −10 CH/s"
 	elif g.knockdown_t > 0.0: hint = "Espacio  Recuperarse"
-	elif Input.mouse_mode == Input.MOUSE_MODE_VISIBLE: hint = "Clic en rival o poder"
 	word(hint, 1040, 665, 224, 13, GOLD)
-	word("Shift+W Trepar · Esp ×2", 1040, 688, 224, 13, MUTED)
+	word("1-6 Poderes · Shift+W Trepar", 1040, 688, 224, 13, MUTED)
 
 	if g.map_open: village_map(g)
 
