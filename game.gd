@@ -63,7 +63,7 @@ func _ready():
 	teacher = load("res://assets/characters/hatake_kakashi.glb").instantiate()
 	add_child(teacher)
 	teacher.position = ground(0,53) + Vector3.UP
-	hero = fighter("Naruto",Vector3(1.47,0,-0.72),-0.4)
+	hero = fighter("Naruto",Vector3(1.47,0,-0.72),0.0)
 	rival = fighter("Sasuke",Vector3(-0.87,0,0.43),-0.24)
 	for point in [ground(-10,46),ground(5,46),arena]:
 		var ring = effect(point+Vector3.UP, GOLD, 1.3)
@@ -82,7 +82,7 @@ func _ready():
 	var help = Label.new()
 	panel(help,Vector2(100,650),Vector2(1080,46),Color.WHITE)
 	help.text = "WASD  Mover    Shift  Correr    Espacio ×2  Saltar    J  Golpe    K  Rasengan    Q  Esquiva    C  Chakra    H  HUD    R  Reiniciar"
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not OS.has_feature("web"): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	reset()
 	active = true
 
@@ -102,10 +102,11 @@ func fighter(id,offset,angle):
 	shape.shape.height = 1.76
 	shape.position.y = 0.88
 	body.add_child(shape)
-	var model = load(DUO).instantiate()
+	var model = load("res://assets/characters/runner.glb" if id == "Naruto" else DUO).instantiate()
+	if id == "Naruto": setup_motion(model)
 	body.add_child(model)
 	for mesh in model.find_children("*","MeshInstance3D"):
-		mesh.visible = id in mesh.mesh.resource_name
+		mesh.visible = id == "Naruto" or id in mesh.mesh.resource_name
 	model.scale = Vector3.ONE*0.31
 	model.rotation.y = angle
 	model.position = -(model.transform.basis*offset)
@@ -146,6 +147,9 @@ func pulse(pos,color,size):
 	tween.tween_callback(ring.queue_free)
 
 func reset():
+	hurt = 0
+	landing = 0
+	last_hit = -1
 	hero.position = spawn
 	rival.position = arena
 	for body in [hero,rival]:
@@ -196,6 +200,10 @@ func _input(event):
 
 func strike(special):
 	if attack > 0 or phase == Phase.LOST or (special and chakra < 35): return
+	if clock-last_hit > 0.8 or special: combo = 0
+	move_name = "rasengan" if special else ["jab","cross","kick"][combo]
+	if not special: combo = (combo+1)%3
+	last_hit = clock
 	attack = 0.65 if special else 0.31
 	if special: chakra -= 35
 	var reach = 5.0 if special else 2.7
@@ -218,6 +226,7 @@ func walk(body,dir,dt):
 	body.velocity.z = dir.z
 	body.velocity.y -= 24*dt
 	body.move_and_slide()
+	if body == hero: return
 	var visual = body.get_child(1)
 	visual.rotation.x = minf(dir.length()*0.018,0.23)
 	visual.position.y = abs(sin(clock*12))*minf(0.09,dir.length()*0.012)
@@ -235,6 +244,7 @@ func duel(dt):
 			pulse(rival.position,RED,3.2)
 			if distance < 3.2 and dodge < 0.49:
 				hp -= 20
+				hurt = 0.3
 				if hp <= 0: phase = Phase.LOST
 			recovery = 0.65
 	elif recovery <= 0:
@@ -262,9 +272,11 @@ func _physics_process(dt):
 		if dir == Vector3.ZERO: dir = -hero.basis.z
 	elif attack <= 0: face(hero,dir)
 	if phase == Phase.LOST: dir = Vector3.ZERO
+	var airborne = not hero.is_on_floor()
 	walk(hero,dir*speed,dt)
 	if hero.is_on_floor(): jumps = 0
-	hero.get_child(1).rotation.z = -0.25 if attack > 0.16 else 0.0
+	if airborne and hero.is_on_floor(): landing = 0.27
+	animate_hero(dir.length()*speed,dt)
 	if hero.position.y < -33: reset()
 	if phase in [Phase.RUN,Phase.FIGHT]: elapsed += dt
 	if phase == Phase.RUN and hero.position.distance_to(gates[stage].position)<2.5:
@@ -305,3 +317,85 @@ func update_ui():
 		var diff = target.position-hero.position
 		var bearing = wrapf(atan2(diff.x,-diff.z)+yaw,-PI,PI)
 		objective.text += "\n%s   %d m" % [("←" if bearing<0 else "→") if abs(bearing)>0.25 else "↑",diff.length()]
+
+# Blender timeline, in frames at 24 fps. One separator frame between clips.
+const CLIPS = {
+	"idle":48, "walk":20, "run":12, "jump":12, "land":8,
+	"jab":8, "cross":8, "kick":8, "charge":24, "rasengan":16,
+	"evade":6, "hurt":8, "fall":24
+}
+var animator: AnimationPlayer
+var combo = 0
+var last_hit = -1.0
+var move_name = ""
+var hurt = 0.0
+var landing = 0.0
+
+func setup_motion(model):
+	setup_rasengan(model)
+	animator = model.find_children("*","AnimationPlayer")[0]
+	var source = animator.get_animation("Object_582")
+	var library = AnimationLibrary.new()
+	var start = 0
+	for id in CLIPS:
+		var clip = Animation.new()
+		clip.length = CLIPS[id]/24.0
+		for i in source.get_track_count():
+			var kind = source.track_get_type(i)
+			if kind not in [Animation.TYPE_ROTATION_3D, Animation.TYPE_POSITION_3D, Animation.TYPE_SCALE_3D]: continue
+			var track = clip.add_track(kind)
+			clip.track_set_path(track,source.track_get_path(i))
+			for f in range(CLIPS[id]+1):
+				var time = (start+f)/24.0
+				var value
+				match kind:
+					Animation.TYPE_ROTATION_3D: value = source.rotation_track_interpolate(i,time)
+					Animation.TYPE_POSITION_3D: value = source.position_track_interpolate(i,time)
+					Animation.TYPE_SCALE_3D: value = source.scale_track_interpolate(i,time)
+				clip.track_insert_key(track,f/24.0,value)
+				if source.track_get_key_count(i)==1: break
+		if id in ["idle","walk","run","charge"]: clip.loop_mode = Animation.LOOP_LINEAR
+		library.add_animation(id,clip)
+		start += CLIPS[id]+1
+	animator.add_animation_library("ninja",library)
+
+func animate_hero(speed,dt):
+	hurt -= dt
+	landing -= dt
+	var id = "idle"
+	if phase == Phase.LOST: id = "fall"
+	elif hurt > 0: id = "hurt"
+	elif dodge > 0.55: id = "evade"
+	elif attack > 0: id = move_name
+	elif not hero.is_on_floor(): id = "jump"
+	elif landing > 0: id = "land"
+	elif Input.is_key_pressed(KEY_C): id = "charge"
+	elif speed > 7: id = "run"
+	elif speed > 0: id = "walk"
+	orb.visible = id == "rasengan"
+	if orb.visible:
+		orb.rotate_z(dt*16)
+		orb.scale = Vector3.ONE*(0.4+sin(attack*PI/0.65))
+	var clip = "ninja/"+id
+	if animator.assigned_animation != clip:
+		animator.play(clip,0.065)
+
+var orb = MeshInstance3D.new()
+
+func setup_rasengan(model):
+	var skeleton = model.find_children("*","Skeleton3D")[0]
+	var palm = BoneAttachment3D.new()
+	skeleton.add_child(palm)
+	palm.bone_name = "DEF-hand.R_0676"
+	palm.add_child(orb)
+	orb.mesh = SphereMesh.new()
+	orb.position.y = 0.38
+	var mat = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = BLUE
+	orb.material_override = mat
+	for angle in [0.0,1.1,2.2]:
+		var arc = effect(Vector3.ZERO,Color.WHITE,0.62)
+		arc.reparent(orb,false)
+		arc.rotation.x = angle
+	orb.hide()
