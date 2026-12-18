@@ -43,14 +43,38 @@ var spawn: Vector3
 var arena: Vector3
 var clock = 0.0
 
+var district
+var map_open = false
+var sun = DirectionalLight3D.new()
+var daylight = 0.0
+var light_tick = -1
+var zone = ""
+var light_cell = Vector2i(-99,-99)
+
 func _ready():
 	var village = load("res://assets/world/naruto_hiddenly_village(1).glb").instantiate()
 	add_child(village)
-	village.scale = Vector3.ONE * 100
-	village.position = Vector3(-221,0,368)
+	village.scale = Vector3(112,132,112)
+	village.position = Vector3(-315,-14,344)
+	# Keep the mountain relief from the reference, clearing the rebuilt city footprint.
+	var cliff = Shader.new()
+	cliff.code = """
+	shader_type spatial;
+	render_mode unshaded, cull_disabled;
+	uniform sampler2D atlas : source_color, filter_linear_mipmap;
+	varying float depth;
+	void vertex(){ depth = (MODEL_MATRIX * vec4(VERTEX, 1.0)).z; }
+	void fragment(){
+		if(depth > -42.0) discard;
+		ALBEDO = texture(atlas,UV).rgb;
+	}
+	"""
 	for mesh in village.find_children("*","MeshInstance3D"):
-		mesh.create_trimesh_collision()
-	var district = preload("res://district.gd").new()
+		var terrain = ShaderMaterial.new()
+		terrain.shader = cliff
+		terrain.set_shader_parameter("atlas",mesh.get_active_material(0).albedo_texture)
+		mesh.material_override = terrain
+	district = preload("res://district.gd").new()
 	add_child(district)
 	district.build()
 	var env = Environment.new()
@@ -70,7 +94,7 @@ func _ready():
 	env.fog_light_color = Color("badff4")
 	camera.environment = env
 	add_child(camera)
-	var sun = DirectionalLight3D.new()
+
 	sun.rotation_degrees = Vector3(-47,-32,0)
 	sun.light_energy = 0.61
 	sun.shadow_enabled = true
@@ -106,7 +130,7 @@ func _ready():
 	active = true
 
 func ground(x,z):
-	var hit = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x,100,z),Vector3(x,-40,z)))
+	var hit = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(x,6,z),Vector3(x,-40,z)))
 	return hit.position + Vector3.UP*0.04
 
 func fighter(id,offset,angle):
@@ -201,6 +225,8 @@ func _input(event):
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	match event.keycode:
 		KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		KEY_M: map_open = !map_open
+		KEY_N: daylight = fmod(daylight+0.5,1.0)
 		KEY_H:
 			hud.visible = !hud.visible
 			target.visible = hud.visible
@@ -282,9 +308,28 @@ func duel(dt):
 		rival.position = arena
 		rival.velocity = Vector3.ZERO
 
+func bridge_crossing(p):
+	return absf(p.z-110)<6.6 and absf(wrapf(p.x,-18,18))<3 and absf(p.x)<76
+
+func update_day(dt):
+	daylight = fmod(daylight+dt/720.0,1.0)
+	var tick = int(daylight*720)
+	if tick == light_tick: return
+	light_tick = tick
+	var light = smoothstep(-0.46,0.55,cos(daylight*TAU))
+	sun.light_energy = lerpf(0.1,0.46,light)
+	sun.rotation_degrees.x = -20-27*light
+	sun.light_color = Color("f2af82").lerp(Color.WHITE,absf(2*light-1))
+	var env = camera.environment
+	env.ambient_light_color = Color("8299d8").lerp(Color("fff5e5"),light)
+	env.sky.sky_material.sky_top_color = Color("071331").lerp(Color("307acc"),light)
+	env.sky.sky_material.sky_horizon_color = Color("34466e").lerp(Color("ffe9c5"),light)
+	env.fog_light_color = Color("354365").lerp(Color("badff4"),light)
+
 func _physics_process(dt):
 	if not active: return
 	clock += dt
+	update_day(dt)
 	yaw += (int(Input.is_key_pressed(KEY_Q))-int(Input.is_key_pressed(KEY_E)))*dt*2.35
 	attack -= dt
 	dodge -= dt
@@ -312,6 +357,9 @@ func _physics_process(dt):
 		chakra = maxf(0,chakra-16*dt)
 		jumps = 1
 	var pond = Vector2(hero.position.x-16,hero.position.z-73).length()<4.95
+	var river = absf(hero.position.z-110)<5.5
+	var bridge = bridge_crossing(hero.position)
+	pond = pond or (river and not bridge)
 	water_step = pond and sprint and hero.position.y<2.48 and hero.velocity.y<=0
 	if water_step:
 		hero.position.y = move_toward(hero.position.y,2.38,dt*4)
@@ -350,7 +398,15 @@ func _physics_process(dt):
 	probe.transform = Transform3D(Basis.IDENTITY,focus)
 	probe.motion = axis*zoom
 	probe.collision_mask = 1
-	var limit = get_world_3d().direct_space_state.cast_motion(probe)[0]*zoom
+	var cell = Vector2i(floor(hero.position.x/5),floor(hero.position.z/5))
+	if cell != light_cell:
+		light_cell = cell
+		for lamp in district.lights:
+			lamp.visible = lamp.global_position.distance_squared_to(hero.position)<225
+	zone = district.location(hero.position)
+	if zone != "":
+		probe.motion = axis*minf(zoom,3.1)
+	var limit = get_world_3d().direct_space_state.cast_motion(probe)[0]*probe.motion.length()
 	arm_length = minf(limit,lerpf(arm_length,limit,1.0-exp(-8*dt)))
 	camera.position = focus+axis*maxf(0.12,arm_length)
 	camera.look_at(focus)

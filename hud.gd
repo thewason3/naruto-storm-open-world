@@ -104,3 +104,42 @@ func _draw():
 	elif Vector2(g.hero.position.x-16,g.hero.position.z-73).length()<9: hint = "Shift    Correr sobre agua"
 	word(hint,1036,666,222,14,GOLD)
 	word("Rueda   Acercar / alejar",1036,689,222,14,MUTED)
+	var area = g.zone
+	if area.is_empty():
+		var pos = g.hero.position
+		if pos.z>103: area = "Ribera sur"
+		elif pos.x < -50: area = "Barrio Uchiha"
+		elif pos.x > 50: area = "Artesanos"
+		elif pos.z < 18: area = "Distrito del Hokage"
+		else: area = "Mercado central"
+	plate(477,59,326,29)
+	word(area+"    ·    M  Mapa    N  Luz",479,79,322,14,GOLD)
+	if g.map_open: village_map(g)
+
+func village_map(g):
+	plate(249,29,782,654,Color("141922fa"),GOLD,12)
+	word("K O N O H A     /     GUÍA DE LA ALDEA",274,67,732,22,GOLD)
+	var origin = Vector2(640,204)
+	var scale_map = 2.45
+	plate(379,99,522,461,Color("393c39"),BRONZE)
+	draw_rect(Rect2(383,origin.y+104*scale_map,514,28),Color("388692"))
+	for x in [-72,-36,0,36,72]:
+		draw_rect(Rect2(origin.x+x*scale_map-5,origin.y+103*scale_map,10,33),GOLD)
+	for pair in g.district.paths:
+		var a = origin + Vector2(pair[0].x,pair[0].z)*scale_map
+		var b = origin + Vector2(pair[1].x,pair[1].z)*scale_map
+		draw_line(a,b,GOLD,3)
+	for house in g.district.buildings:
+		var center = origin+Vector2(house.pos.x,house.pos.z)*scale_map
+		draw_rect(Rect2(center-Vector2(12,10),Vector2(24,20)),Color("b4523b"))
+		draw_rect(Rect2(center+Vector2(-3,8),Vector2(6,4)),IVORY)
+		var key = ["HOKAGE","ACADEMIA","ICHIRAKU","HOSPITAL","SALA UCHIHA","DOJO"].find(house.name)
+		if key>=0: word(str(key+1),center.x-12,center.y+6,24,15)
+	var pos = g.hero.position
+	var dot = origin+Vector2(pos.x,pos.z)*scale_map
+	draw_circle(dot,7,INK)
+	draw_circle(dot,5,Color("60fffa"))
+	draw_line(dot,dot+Vector2.UP.rotated(-g.yaw)*16,Color("60fffa"),3)
+	word("1  Hokage      2  Academia      3  Ichiraku      4  Hospital      5  Uchiha      6  Dojo",259,597,762,16)
+	word("Dorado   Pasarelas de techo     ·     Blanco   Entradas     ·     Turquesa   Tu posición",259,630,762,15,GOLD)
+	word("M    Cerrar mapa",260,661,760,15)
