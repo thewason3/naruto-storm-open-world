@@ -125,7 +125,14 @@ func fighter(id,offset,angle):
 	if id == "Naruto": setup_motion(model)
 	body.add_child(model)
 	for mesh in model.find_children("*","MeshInstance3D"):
+		if id == "Naruto" and "Naruto_face" in mesh.mesh.resource_name:
+			var face_mat = mesh.mesh.surface_get_material(0).duplicate()
+			face_mat.albedo_texture = preload("res://assets/characters/neutral.png")
+			face_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+			mesh.set_surface_override_material(0,face_mat)
 		mesh.visible = id == "Naruto" or id in mesh.mesh.resource_name
+		# Skinning moves the geometry outside the imported bind-pose bounds.
+		if mesh.visible: mesh.custom_aabb = AABB(Vector3(-10,-10,-10),Vector3(20,20,20))
 	model.scale = Vector3.ONE*0.31
 	model.rotation.y = angle
 	model.position = -(model.transform.basis*offset)
@@ -205,7 +212,10 @@ func _input(event):
 			if jumps < 2 and phase != Phase.LOST:
 				hero.velocity.y = 10
 				jumps += 1
-				if jumps == 2: flip = 0.48
+				if jumps == 2:
+					flip = 0.48
+					animator.play("ninja/jump",0.06)
+					animator.seek(0.0)
 		KEY_X:
 			if dodge <= 0 and chakra >= 15 and phase != Phase.LOST:
 				chakra -= 15
@@ -279,7 +289,7 @@ func _physics_process(dt):
 	attack -= dt
 	dodge -= dt
 	var dir = Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W))).normalized().rotated(Vector3.UP,yaw)
-	var speed = 11 if Input.is_key_pressed(KEY_SHIFT) else 4.5
+	var speed = 8.0 if Input.is_key_pressed(KEY_SHIFT) else 3.3
 	if Input.is_key_pressed(KEY_C):
 		chakra = minf(100,chakra+dt*32)
 		speed = 1
@@ -291,13 +301,14 @@ func _physics_process(dt):
 	if phase == Phase.LOST: dir = Vector3.ZERO
 	var airborne = not hero.is_on_floor()
 	var accel = 88.0 if hero.is_on_floor() else 48.0
-	if dir.is_zero_approx() and hero.is_on_floor(): accel = 145.0
+	if dir.is_zero_approx() and hero.is_on_floor(): accel = 200.0
 	motion = motion.move_toward(dir*speed,accel*dt)
 	if dodge > 0.55 or phase == Phase.LOST: motion = dir*speed
-	var sprint = speed == 11 and dir != Vector3.ZERO and chakra > 0
+	var sprint = speed == 8.0 and dir != Vector3.ZERO and chakra > 0
 	climbing = sprint and hero.is_on_wall() and hero.get_wall_normal().dot(dir)<-0.6
 	if climbing:
-		hero.velocity.y = 7.0
+		face(hero,-hero.get_wall_normal())
+		hero.velocity.y = 5.6
 		chakra = maxf(0,chakra-16*dt)
 		jumps = 1
 	var pond = Vector2(hero.position.x-16,hero.position.z-73).length()<4.95
@@ -313,14 +324,17 @@ func _physics_process(dt):
 	var visual = hero.get_child(1)
 	flip = maxf(0,flip-dt) if not hero.is_on_floor() and not climbing else 0.0
 	var rotation_x = TAU*(1.0-flip/0.48) if flip>0 else 0.0
-	climb_tilt = lerpf(climb_tilt,-1.06 if climbing else 0.0,1.0-exp(-18*dt))
+	climb_tilt = lerpf(climb_tilt,-PI/2 if climbing else 0.0,1.0-exp(-18*dt))
 	rotation_x += climb_tilt
 	visual.rotation.x = rotation_x
 	var center = Vector3.UP*0.9
 	visual.position = center+(visual_origin-center).rotated(Vector3.RIGHT,rotation_x)
+	# As the feet rotate onto a wall, bring the sole plane to the capsule edge.
+	visual.position.z -= 0.58*sin(-climb_tilt)
 	if hero.is_on_floor(): jumps = 0
 	if airborne and hero.is_on_floor(): landing = 0.27
-	animate_hero(hero.get_real_velocity().length(),dt)
+	var actual = hero.get_real_velocity()
+	animate_hero(absf(actual.y) if climbing else Vector2(actual.x,actual.z).length(),dt)
 	if hero.position.y < -33: reset()
 	if phase in [Phase.RUN,Phase.FIGHT]: elapsed += dt
 	if phase == Phase.RUN and hero.position.distance_to(gates[stage].position)<2.5:
@@ -371,9 +385,9 @@ func update_ui():
 
 # Blender timeline, in frames at 24 fps. One separator frame between clips.
 const CLIPS = {
-	"idle":48, "walk":20, "run":12, "jump":12, "land":8,
+	"idle":48, "walk":20, "run":16, "jump":20, "land":8,
 	"jab":8, "cross":8, "kick":8, "charge":24, "rasengan":16,
-	"evade":6, "hurt":8, "fall":24
+	"evade":6, "hurt":8, "climb":16, "fall":24
 }
 var animator: AnimationPlayer
 var combo = 0
@@ -387,7 +401,7 @@ func setup_motion(model):
 	animator = model.find_children("*","AnimationPlayer")[0]
 	var source = animator.get_animation("Object_582")
 	var library = AnimationLibrary.new()
-	var start = 0
+	var start = 1 # Blender starts the timeline on frame one.
 	for id in CLIPS:
 		var clip = Animation.new()
 		clip.length = CLIPS[id]/24.0
@@ -403,28 +417,25 @@ func setup_motion(model):
 					Animation.TYPE_ROTATION_3D: value = source.rotation_track_interpolate(i,time)
 					Animation.TYPE_POSITION_3D: value = source.position_track_interpolate(i,time)
 					Animation.TYPE_SCALE_3D: value = source.scale_track_interpolate(i,time)
-				# Replace vertical noise on the imported root with continuous gait cycles.
+				# Keep the stance height consistent with the ankle targets in Blender.
 				if kind == Animation.TYPE_POSITION_3D and source.track_get_path(i).get_subname(0) == &"_rootJoint":
 					var cycle = TAU*f/CLIPS[id]
 					match id:
-						"idle": value.z = -0.23
+						"idle": value.z = -0.073
 						"charge": value.z = -0.59
-						"walk": value.z = -0.26 + 0.085*cos(2*cycle)
-						"run": value.z = -0.39 - 0.13*cos(2*cycle)
-						"land": value.z = -0.2 - 0.66*sin(cycle/2)
+						"walk": value.z = -0.39
+						"run","climb": value.z = -0.49 + 0.13*maxf(0,-cos(2*cycle-1.38))
+						"land": value.z = -0.09 - 0.69*pow(sin(cycle/2),2)
 						"jump": value.z = -0.19
 						"evade": value.z = -0.75
 						"jab","cross","kick","rasengan","hurt": value.z = -0.23
 				clip.track_insert_key(track,f/24.0,value)
-				if source.track_get_key_count(i)==1: break
-			if id in ["idle","charge","walk","run"] and clip.track_get_key_count(track)>2:
+				if source.track_get_key_count(i)==1 and kind != Animation.TYPE_POSITION_3D: break
+			if id in ["idle","charge","walk","run","climb"] and clip.track_get_key_count(track)>2:
 				var last = clip.track_get_key_count(track)-1
-				var before = clip.track_get_key_value(track,last-1)
-				var after = clip.track_get_key_value(track,1)
-				var seam = before.slerp(after,0.5) if kind == Animation.TYPE_ROTATION_3D else before.lerp(after,0.5)
-				clip.track_set_key_value(track,0,seam)
+				var seam = clip.track_get_key_value(track,0)
 				clip.track_set_key_value(track,last,seam)
-		if id in ["idle","walk","run","charge"]: clip.loop_mode = Animation.LOOP_LINEAR
+		if id in ["idle","walk","run","charge","climb"]: clip.loop_mode = Animation.LOOP_LINEAR
 		library.add_animation(id,clip)
 		start += CLIPS[id]+1
 	animator.add_animation_library("ninja",library)
@@ -437,15 +448,19 @@ func animate_hero(speed,dt):
 	elif hurt > 0: id = "hurt"
 	elif dodge > 0.55: id = "evade"
 	elif attack > 0: id = move_name
-	elif climbing or water_step: id = "run"
+	elif climbing: id = "climb"
+	elif water_step: id = "run"
 	elif not hero.is_on_floor(): id = "jump"
 	elif landing > 0: id = "land"
 	elif Input.is_key_pressed(KEY_C): id = "charge"
-	elif speed > 7: id = "run"
+	elif speed > 3.6: id = "run"
 	elif speed > 0.15: id = "walk"
 	animator.speed_scale = 1.0
-	if id == "walk": animator.speed_scale = clampf(speed/3.3,0.52,1.45)
-	if id == "run": animator.speed_scale = clampf(speed/8.2,0.82,1.4)
+	# A full cycle advances by the stride length authored in Blender at 0.31 scale.
+	if id in ["walk","run","climb"]:
+		var stride = {"walk":5.5,"run":10.8,"climb":8.5}[id]*0.31
+		animator.speed_scale = clampf(speed*CLIPS[id]/(24.0*stride),0.18,2.0)
+
 	orb.visible = id == "rasengan"
 	if orb.visible:
 		orb.rotate_z(dt*16)

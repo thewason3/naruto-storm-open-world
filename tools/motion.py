@@ -1,7 +1,7 @@
 import bpy,glob,os
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=os.path.abspath(glob.glob("assets/characters/*sasuke*.glb")[0]),bone_heuristic='BLENDER')
-from math import radians, sin, cos, pi
+from math import radians, sin, cos, pi, acos, atan2, degrees, hypot
 from mathutils import Quaternion, Vector
 
 rig = bpy.data.objects["Object_582"]
@@ -68,20 +68,51 @@ def clip(length,fn,step=2):
         fn(i/length)
     frame+=1
 
-clip(48,lambda t:pose(8+2*sin(t*2*pi),-9,.18+.045*cos(t*2*pi)),4)
-def stride(t,run):
-    s=sin(2*pi*t)
-    c=cos(2*pi*t)
-    legs=[]
-    for sign in (1,-1):
-        flex=max(0,-sign*c)
-        legs.append((12+sign*s*(46 if run else 29)+flex*18,14+flex*(86 if run else 48)))
-    arms=[(-50+sign*s*8,9,22) if run else (4-sign*s*32,24,14) for sign in (1,-1)]
-    pose(36 if run else 10,9*s,.12+.17*c*c,*arms,legs,4*s)
-clip(20,lambda t:stride(t,False))
-clip(12,lambda t:stride(t,True),1)
-clip(12,lambda t:pose(14+14*t,-12,.16,(-42+24*t,20,50),(42-42*t,58,26),((65-36*t,85-22*t),(2+25*t,59))))
-clip(8,lambda t:pose(10+25*sin(pi*t),0,.18+.63*sin(pi*t),legs=((45,77),(43,78))))
+def rest(t):
+    breath=sin(2*pi*t)
+    pose(3+breath, -3, .06, (-7+breath,12,10),(-9-breath,14,11),((7,10),(1,9)))
+
+def step(phase,mode):
+    # Solve each knee from the planted ankle trajectory. Dimensions in rig units.
+    length,contact,lift = [(5.5,.5,.52),(10.8,.22,1.38),(8.5,.28,1.04)][mode]
+    ankle = length*contact*.5
+    height = 2.21 if mode else 2.31
+    if phase < contact:
+        z = ankle-length*phase
+    else:
+        u=(phase-contact)/(1-contact)
+        z = -ankle*cos(pi*u) - .52*sin(2*pi*u)
+        height -= lift*sin(pi*u)**2
+    distance = min(2.715,hypot(height,z))
+    upper,lower = 1.27,1.46
+    thigh = atan2(z,height)+acos((distance**2+upper**2-lower**2)/(2*distance*upper))
+    knee = acos((distance**2-upper**2-lower**2)/(2*upper*lower))
+    return degrees(thigh)-8, degrees(knee)-15
+
+def stride(t,mode):
+    wave=cos(2*pi*t)
+    legs=[step((t+offset)%1,mode) for offset in (0,.5)]
+    if mode==2:
+        arms=[(12-sign*53*wave,48+sign*14*wave,19) for sign in (1,-1)]
+    elif mode==1:
+        arms=[(-51+sign*wave*8,8,15) for sign in (1,-1)]
+    else:
+        arms=[(-6-sign*wave*27,22,11) for sign in (1,-1)]
+    pose((8,31,23)[mode],7*wave,.2,*arms,legs,2*wave)
+
+def leap(t):
+    tuck=sin(pi*t)
+    pose(9+18*tuck,-8*tuck,.14,(-64+84*t,16,26+26*tuck),
+         (50-86*t,30,31+28*tuck),((12+60*tuck,25+59*tuck),(7,21+63*tuck)))
+def land(t):
+    a=sin(pi*t)**2
+    pose(4+29*a,0,.18,(-5-40*a,18,16+32*a),(-7-40*a,16,16+32*a),
+         ((8+35*a,12+65*a),(5+34*a,11+61*a)))
+clip(48,rest,4)
+clip(20,lambda t:stride(t,0),1)
+clip(16,lambda t:stride(t,1),1)
+clip(20,leap,1)
+clip(8,land,1)
 def hit(t,i):
     a=sin(pi*t)**2
     arm=(15+78*a,72-68*a,22-16*a)
@@ -95,17 +126,9 @@ clip(24,lambda t:pose(23+2*sin(t*2*pi),0,.52,(4,105,16),(4,105,16),((39,61),(27,
 clip(16,lambda t:hit(t,1))
 clip(6,lambda t:pose(28+16*sin(pi*t),21,.69,(-50,14,40),(-66,14,39),((47,80),(28,80)),30*sin(pi*t)))
 clip(8,lambda t:pose(-28*sin(pi*t),18,.26,(-29,41,50),(-20,35,55)))
+clip(16,lambda t:stride(t,2),1)
 clip(24,lambda t:pose(5,0,2.84*t*t,(-10,15,36),(-10,15,38),((8,17),(4,9)),-6,-87*t*t))
 scene.frame_end=frame-1
-# Ground each stance using the lower ankle, retaining flight during jumps.
-joint=rig.pose.bones['_rootJoint']
-for f in range(1,scene.frame_end-24):
-    scene.frame_set(f)
-    if 84 <= f <= 96: continue
-    height = -max(bones['DEF-foot'+side].head.y for side in ('.L','.R'))
-    joint.location = base[''].translation + joint.bone.matrix_local.to_quaternion().inverted() @ Vector((0,height-.305,0))
-    joint.keyframe_insert('location',frame=f)
-
 scene.frame_set(1)
 print('ROOT',bones['root'].head,rig.matrix_world,bones['DEF-foot.L'].head)
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('assets/characters/runner.glb'),use_selection=True,export_animation_mode='SCENE',export_frame_range=True,export_force_sampling=True,export_optimize_animation_size=True)

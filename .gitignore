@@ -3,3 +3,5 @@ assets/**/*.import
 assets/**/*_[0-9]*.png
 assets/**/*_[0-9]*.jpg
 ui/*.svg.import
+
+!assets/characters/runner.glb.import
