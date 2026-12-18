@@ -40,32 +40,42 @@ func _ready():
 	village.position = Vector3(-221,0,368)
 	for mesh in village.find_children("*","MeshInstance3D"):
 		mesh.create_trimesh_collision()
+	var district = preload("res://district.gd").new()
+	add_child(district)
+	district.build()
 	var env = Environment.new()
-	env.background_mode = Environment.BG_COLOR
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	var sky = ProceduralSkyMaterial.new()
+	sky.sky_top_color = Color("307acc")
+	sky.sky_horizon_color = Color("ffe9c5")
+	env.sky.sky_material = sky
 	env.background_color = Color("90d3fa")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("fff5e5")
-	env.ambient_light_energy = 0.85
+	env.ambient_light_energy = 0.52
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.fog_enabled = true
 	env.fog_density = 0.002
 	env.fog_light_color = Color("badff4")
 	camera.environment = env
 	add_child(camera)
 	var sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52,-35,0)
+	sun.rotation_degrees = Vector3(-47,-32,0)
+	sun.light_energy = 0.61
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 50
 	add_child(sun)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	spawn = ground(0,56)
+	spawn = ground(0,60)
 	arena = ground(14,54)
 	teacher = load("res://assets/characters/hatake_kakashi.glb").instantiate()
 	add_child(teacher)
-	teacher.position = ground(0,53) + Vector3.UP
+	teacher.position = ground(0,57) + Vector3.UP
 	hero = fighter("Naruto",Vector3(1.47,0,-0.72),0.0)
 	rival = fighter("Sasuke",Vector3(-0.87,0,0.43),-0.24)
-	for point in [ground(-10,46),ground(5,46),arena]:
+	for point in [ground(-18,46),ground(4,46),arena]:
 		var ring = effect(point+Vector3.UP, GOLD, 1.3)
 		ring.rotation.x = PI/2
 		gates.append(ring)
@@ -294,7 +304,7 @@ func _physics_process(dt):
 
 func update_ui():
 	for i in gates.size(): gates[i].visible = phase == Phase.RUN and stage == i
-	status.text = "NARUTO    /    KONOHA     •     β 01\nVida   %d      Chakra   %d\nTiempo   %.1f s      Récord   %.1f s" % [hp,chakra,elapsed,best]
+	status.text = "NARUTO    /    KONOHA     •     β 02\nVida   %d      Chakra   %d\nTiempo   %.1f s      Récord   %.1f s" % [hp,chakra,elapsed,best]
 	target.modulate = GOLD
 	target.position = teacher.position+Vector3.UP*1.4
 	target.text = "KAKASHI"
@@ -316,7 +326,7 @@ func update_ui():
 	if target.text != "":
 		var diff = target.position-hero.position
 		var bearing = wrapf(atan2(diff.x,-diff.z)+yaw,-PI,PI)
-		objective.text += "\n%s   %d m" % [("←" if bearing<0 else "→") if abs(bearing)>0.25 else "↑",diff.length()]
+		objective.text += "\n%s   %d m" % [("Izquierda" if bearing<0 else "Derecha") if abs(bearing)>0.25 else "Frente",diff.length()]
 
 # Blender timeline, in frames at 24 fps. One separator frame between clips.
 const CLIPS = {
@@ -352,8 +362,27 @@ func setup_motion(model):
 					Animation.TYPE_ROTATION_3D: value = source.rotation_track_interpolate(i,time)
 					Animation.TYPE_POSITION_3D: value = source.position_track_interpolate(i,time)
 					Animation.TYPE_SCALE_3D: value = source.scale_track_interpolate(i,time)
+				# Replace vertical noise on the imported root with continuous gait cycles.
+				if kind == Animation.TYPE_POSITION_3D and source.track_get_path(i).get_subname(0) == &"_rootJoint":
+					var cycle = TAU*f/CLIPS[id]
+					match id:
+						"idle": value.z = -0.23
+						"charge": value.z = -0.59
+						"walk": value.z = -0.26 + 0.085*cos(2*cycle)
+						"run": value.z = -0.39 - 0.13*cos(2*cycle)
+						"land": value.z = -0.2 - 0.66*sin(cycle/2)
+						"jump": value.z = -0.19
+						"evade": value.z = -0.75
+						"jab","cross","kick","rasengan","hurt": value.z = -0.23
 				clip.track_insert_key(track,f/24.0,value)
 				if source.track_get_key_count(i)==1: break
+			if id in ["idle","charge","walk","run"] and clip.track_get_key_count(track)>2:
+				var last = clip.track_get_key_count(track)-1
+				var before = clip.track_get_key_value(track,last-1)
+				var after = clip.track_get_key_value(track,1)
+				var seam = before.slerp(after,0.5) if kind == Animation.TYPE_ROTATION_3D else before.lerp(after,0.5)
+				clip.track_set_key_value(track,0,seam)
+				clip.track_set_key_value(track,last,seam)
 		if id in ["idle","walk","run","charge"]: clip.loop_mode = Animation.LOOP_LINEAR
 		library.add_animation(id,clip)
 		start += CLIPS[id]+1
@@ -378,7 +407,7 @@ func animate_hero(speed,dt):
 		orb.scale = Vector3.ONE*(0.4+sin(attack*PI/0.65))
 	var clip = "ninja/"+id
 	if animator.assigned_animation != clip:
-		animator.play(clip,0.065)
+		animator.play(clip,0.14 if id in ["idle","run","walk"] else 0.065)
 
 var orb = MeshInstance3D.new()
 
