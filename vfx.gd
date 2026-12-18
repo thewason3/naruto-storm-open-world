@@ -91,23 +91,31 @@ func spawn_guard_break(pos: Vector3):
 	spawn_burst(pos + Vector3.UP * 1.0, Color("63e5ff"), 14, 7.5, 1.05, 2.5)
 	spawn_burst(pos + Vector3.UP * 1.0, Color("ffca59"), 8, 5.2, 0.8, 1.8)
 
-func spawn_projectile(origin: Vector3, dir: Vector3, owner_body: Node, dmg: int, is_shuriken := false):
+func weapon(is_shuriken: bool) -> Node3D:
 	var root = Node3D.new()
-	add_child(root)
-	root.position = origin
-	var forward = dir.normalized()
-	if forward.length_squared() < 0.001:
-		forward = Vector3.FORWARD
 	if is_shuriken:
-		# Four-point spinning ninja shuriken (~0.30m)
-		var mat = _mat(Color("dce4ea"), 1.0)
-		for a in [0.0, PI * 0.5]:
-			var blade = MeshInstance3D.new()
-			blade.mesh = box_mesh
-			blade.scale = Vector3(2.1, 0.14, 0.45)
-			blade.rotation.y = a
-			blade.material_override = mat
-			root.add_child(blade)
+		# Four swept blades with a polished bevel and an open centre.
+		var star = MeshInstance3D.new()
+		var mesh = ImmediateMesh.new()
+		var metal = _mat(Color.WHITE)
+		metal.vertex_color_use_as_albedo = true
+		metal.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES, metal)
+		for i in 4:
+			var angle = i * PI * 0.5
+			var tip = Vector3(0.17,0,0.022).rotated(Vector3.UP,angle)
+			var a = Vector3(0.04,0,-0.04).rotated(Vector3.UP,angle)
+			var b = Vector3(0.04,0,0.04).rotated(Vector3.UP,angle)
+			var ridge = Vector3(0.12,0.009,0.016).rotated(Vector3.UP,angle)
+			mesh.surface_set_color(Color("273852"))
+			for v in [a,b,ridge,a,b*0.35,b,a,a*0.35,b*0.35]:
+				mesh.surface_add_vertex(v)
+			mesh.surface_set_color(Color("b3c8dd"))
+			for v in [a,ridge,tip,b,ridge,tip]:
+				mesh.surface_add_vertex(v)
+		mesh.surface_end()
+		star.mesh = mesh
+		root.add_child(star)
 	elif kunai_scene:
 		var k = kunai_scene.instantiate()
 		# Raw kunai_naruto.glb is ~409.7 units long along +Z; scale to ~0.41m and point tip along -Z.
@@ -121,6 +129,12 @@ func spawn_projectile(origin: Vector3, dir: Vector3, owner_body: Node, dmg: int,
 		blade.scale = Vector3(0.35, 0.18, 2.6)
 		blade.material_override = _mat(Color("cfd8dc"), 1.0)
 		root.add_child(blade)
+	return root
+
+func launch(root: Node3D, dir: Vector3, owner_body: Node, dmg: int, is_shuriken: bool):
+	var origin = root.global_position
+	root.reparent(self)
+	var forward = dir.normalized() if not dir.is_zero_approx() else Vector3.FORWARD
 	# Subtle flight streak behind projectile
 	var streak = MeshInstance3D.new()
 	streak.mesh = box_mesh
@@ -132,6 +146,7 @@ func spawn_projectile(origin: Vector3, dir: Vector3, owner_body: Node, dmg: int,
 	var spd = 27.0 if is_shuriken else 32.0
 	projectiles.append({
 		"node": root,
+		"origin": origin,
 		"pos": origin,
 		"vel": forward * spd,
 		"owner": owner_body,

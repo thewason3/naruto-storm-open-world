@@ -16,6 +16,7 @@ var is_boss := true
 var body: CharacterBody3D
 var model: Node3D
 var animator: AnimationPlayer
+var arms = preload("res://combat_arms.gd").new()
 var chidori_orb: MeshInstance3D
 var guard_shield: MeshInstance3D
 var bar_hp_fill: MeshInstance3D
@@ -108,6 +109,7 @@ func setup(parent: Node3D, p_name: String, spawn_pos: Vector3, tint: Color, p_st
 	model.scale = Vector3.ONE * 0.31
 	model.rotation.y = -0.24
 	model.position = -(model.transform.basis * Vector3(-0.87, 0.0, 0.43))
+	arms.bake(body, animator, "sasuke")
 
 	# Guard chakra shield visual
 	guard_shield = MeshInstance3D.new()
@@ -270,6 +272,7 @@ func _build_overhead_ui():
 	ui_root.add_child(status_label)
 
 func reset(diff: int):
+	arms.discard()
 	alive = true
 	max_hp = 100 if is_boss else 70
 	hp = max_hp
@@ -518,12 +521,13 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 			if elapsed_atk >= 0.24:
 				move = chidori_dir * minf(19.0, maxf(0.0, flat_to.dot(chidori_dir) - 1.15) / dt)
 		elif atk_move in ["jab", "cross", "kick"] and elapsed_atk < atk_hit_at:
-			move = dir_to * 2.2
+			move = dir_to * clampf((flat_dist-0.95)/maxf(dt,atk_hit_at-elapsed_atk),0.0,6.5)
 		if not atk_hit_done and elapsed_atk >= atk_hit_at:
 			atk_hit_done = true
 			if atk_is_throw:
-				var aim = (game.hero.position + Vector3.UP * 1.0) - (body.position + Vector3.UP * 1.15)
-				game.vfx.spawn_projectile(body.position + Vector3.UP * 1.15 + dir_to * 0.5, aim, body, 10, true)
+				var weapon = arms.release(animator)
+				var aim = game.hero.position + Vector3.UP - weapon.global_position
+				game.vfx.launch(weapon, aim, body, 10, true)
 				game.sfx.play_sfx("kunai", 0.95)
 			else:
 				game.sfx.play_sfx("swing", 0.95)
@@ -590,7 +594,7 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 				chidori_dir = dir_to
 				_start_chidori()
 			elif ranged_decision_cd <= 0 and flat_dist >= 5.5 and flat_dist < 16.0 and chakra >= 10.0 and has_los and randf() < [0.14, 0.26, 0.38][diff]:
-				_start_throw()
+				_start_throw(game.vfx)
 			else:
 				if ranged_decision_cd <= 0:
 					ranged_decision_cd = 0.45
@@ -652,7 +656,7 @@ func _start_melee(diff: int):
 	atk_timer = atk_dur
 	atk_hit_done = false
 	atk_dmg = 18 if atk_heavy else 12
-	atk_reach = 2.95
+	atk_reach = 1.75 if atk_heavy else 1.5
 	atk_knock = 7.2 if atk_heavy else 3.2
 
 func _start_chidori():
@@ -668,13 +672,14 @@ func _start_chidori():
 	atk_reach = 3.6
 	atk_knock = 9.5
 
-func _start_throw():
+func _start_throw(effects):
+	arms.hold(body, effects, true)
 	chakra = maxf(0.0, chakra - 10.0)
 	atk_move = "throw"
 	atk_is_throw = true
 	atk_heavy = false
-	atk_dur = 0.38
-	atk_hit_at = 0.16
+	atk_dur = 0.60
+	atk_hit_at = 0.36
 	atk_timer = atk_dur
 	atk_hit_done = false
 	atk_dmg = 10
@@ -697,7 +702,7 @@ func _animate(speed: float, dt: float):
 
 	animator.speed_scale = 1.0
 	if atk_timer > 0 and id == atk_move:
-		animator.speed_scale = SASUKE_CLIPS[id] / (24.0 * atk_dur)
+		animator.speed_scale = 0.0
 	if id in ["walk", "run"]:
 		var stride = (10.8 if id == "run" else 5.5) * 0.31
 		animator.speed_scale = clampf(speed * SASUKE_CLIPS[id] / (24.0 * stride), 0.25, 2.0)
@@ -710,4 +715,10 @@ func _animate(speed: float, dt: float):
 
 	var clip = "sasuke/" + id
 	if animator.has_animation(clip) and animator.assigned_animation != clip:
-		animator.play(clip, 0.12 if id in ["idle", "walk", "run"] else 0.06)
+		var blend = 0.12 if id in ["idle", "walk", "run"] else 0.06
+		animator.play(clip, 0.0 if id == atk_move and atk_timer > 0 else blend)
+	if atk_timer > 0 and id == atk_move:
+		animator.seek((1.0-atk_timer/atk_dur)*SASUKE_CLIPS[id]/24.0,true)
+	if arms.held:
+		if atk_is_throw and atk_timer > 0: arms.follow()
+		else: arms.discard()

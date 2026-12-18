@@ -163,7 +163,7 @@ func run_tests():
 	g.attack = 0.0
 	g.chakra = 100.0
 	g.strike(true) # Rasengan (38 dmg)
-	await step_frames(26)
+	await step_frames(32)
 	expect(g.phase == g.Phase.WON and g.locked_enemy == null, "Defeating Sasuke transitions to WON and releases lock-on")
 
 	g.phase = g.Phase.FIGHT
@@ -187,7 +187,7 @@ func run_tests():
 		g.strike(true)
 		await step_frames(10)
 		expect(sasuke.hp == 100 and g.chakra == 0 and g.exhausted, "Windup and single chakra cost at %s m" % distance)
-		await step_frames(58)
+		await step_frames(66)
 		expect(g.phase == g.Phase.FIGHT and sasuke.hp == 62, "Rasengan connects once at %s m (HP %d)" % [distance, sasuke.hp])
 	g.reset()
 	g.chakra = 0
@@ -203,6 +203,53 @@ func run_tests():
 	g.hero_receive_hit(sasuke, 20, Vector3.BACK, 1.0, false)
 	g.hero_receive_hit(sasuke, 20, Vector3.BACK, 1.0, false)
 	expect(g.hp == 88, "Genin scales damage and protects against overlapping impacts")
+	# Exercise actual physics playback, not just seek() on isolated clips.
+	g.reset()
+	g.hero.position = g.arena + Vector3(10,0,0)
+	await step_frames(4)
+	g.combo = 1
+	g.last_hit = g.clock
+	g.strike(false)
+	await step_frames(5)
+	var windup = g.arms.grip()
+	await step_frames(7)
+	expect(g.arms.grip().z > windup.z + 0.3, "Naruto extends his fist through the cross")
+	await step_frames(15)
+	for star in [true, false]:
+		g.do_kunai_throw()
+		await step_frames(10)
+		var weapon = g.arms.held
+		expect(weapon != null and weapon.get_parent() == g.hero and g.arms.grip().y > 1.5, "Weapon raised in hand during windup")
+		await step_frames(9)
+		var shots = g.vfx.projectiles
+		expect(g.arms.held == null and shots.size() == 1 and shots[0].node == weapon and shots[0].is_shuriken == star, "Same weapon leaves hand at release")
+		if shots.size() == 1:
+			expect(shots[0].origin.distance_to(g.hero.global_transform * g.arms.grip()) < 0.12, "Release starts beside the palm")
+		await step_frames(30)
+	g.strike(true)
+	await step_frames(16)
+	expect(g.orb.visible and g.orb.position.distance_to(g.arms.grip()) < 0.16, "Rasengan follows right palm")
+	windup = g.arms.grip()
+	await step_frames(26)
+	expect(g.arms.grip().z > windup.z + 0.2, "Rasengan moves forward during strike")
+	g.reset()
+	g.phase = g.Phase.FIGHT
+	g.hero.position = g.arena + Vector3(10,0,0)
+	sasuke.combo_step = 1
+	sasuke._start_melee(0)
+	await step_frames(8)
+	windup = sasuke.arms.grip()
+	await step_frames(10)
+	expect(sasuke.arms.grip().z > windup.z + 0.3, "Sasuke extends his fist through the cross")
+	await step_frames(18)
+	sasuke._start_throw(g.vfx)
+	await step_frames(12)
+	var blade = sasuke.arms.held
+	expect(blade != null and sasuke.arms.grip().y > 1.5, "Sasuke raises shuriken")
+	await step_frames(11)
+	expect(sasuke.arms.held == null and g.vfx.projectiles.size() == 1 and g.vfx.projectiles[0].node == blade, "Sasuke releases the held shuriken")
+	g.reset()
+
 
 	print("COMBAT_TEST_FAILURES ", failures)
 	quit(1 if failures else 0)

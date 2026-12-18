@@ -1,6 +1,6 @@
 # Naruto Storm · Mundo abierto en Godot 4
 
-**[Jugar la Beta 06.1](https://thewason3.github.io/naruto-storm-open-world/?v=061) · [Código de desarrollo](https://github.com/thewason3/naruto-storm-open-world/tree/konoha-beta-1) · [Descargar proyecto ZIP](https://github.com/thewason3/naruto-storm-open-world/archive/refs/heads/konoha-beta-1.zip) · [Controles](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/CONTROLES.md)**
+**[Jugar la Beta 06.2](https://thewason3.github.io/naruto-storm-open-world/?v=062) · [Código de desarrollo](https://github.com/thewason3/naruto-storm-open-world/tree/konoha-beta-1) · [Descargar proyecto ZIP](https://github.com/thewason3/naruto-storm-open-world/archive/refs/heads/konoha-beta-1.zip) · [Controles](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/CONTROLES.md)**
 
 Juego 3D para un jugador, pensado para explorar Konoha, grabar videos y crear retos personalizados en PC. La referencia de combate es la agilidad de Ultimate Ninja Storm. La versión web sirve para probar cada entrega.
 
@@ -211,7 +211,7 @@ Estos retos sirven para orientar el diseño del modo creador. Siguen pendientes 
 | Beta 03 | Movimiento, físicas y cámara | ✅ Entregada. La 03.1 añadió ajustes de postura, rostro y zancada. |
 | Beta 04 | Reconstrucción de Konoha | 🟡 Publicada con los pendientes de la fase 2 |
 | Beta 05 | Combate avanzado (Fase 3 · Betas 05.1 a 05.4) | ✅ Entregada y validada con pruebas automáticas y captura visual |
-| Beta 06 | Jutsus y transformaciones | 🟡 Beta 06.1 entregada. Faltan clones, nuevas técnicas y transformaciones. |
+| Beta 06 | Jutsus y transformaciones | 🟡 Beta 06.2 entregada. Faltan clones, nuevas técnicas y transformaciones. |
 | Beta 07 | Personajes e inteligencia artificial | ⬜ Pendiente |
 | Beta 08 | Misiones y progresión | ⬜ Pendiente |
 | Beta 09 | Expansión del mundo | ⬜ Pendiente |
@@ -232,7 +232,11 @@ El orden original priorizó el control de Naruto en la Beta 03, la reconstrucci�
 
 ## Primera tarea recomendada para el siguiente agente
 
-**Beta 06.2 · Fase 4 — continuar con los clones de sombra.**
+**Beta 06.3 · Fase 4 — continuar con los clones de sombra.**
+
+La **Beta 06.2** corrige la transición congelada de las animaciones de ataque. Godot ajusta las trayectorias de los brazos sobre los clips de Blender con `combat_arms.gd`. Al reproducir un ataque mediante `seek()` y velocidad cero, usa transición de duración cero para evitar que se mantenga la pose anterior. El Rasengan sigue la palma. Tanto Naruto como Sasuke levantan el arma y la sueltan al 60 % de la animación. `tools/check_combat.gd` mide el desplazamiento de los puños durante el juego y comprueba el origen y la identidad del proyectil.
+
+[Ver fotogramas de Godot de los dos personajes durante los ataques](docs/combate062.jpg)
 
 La Beta 06.1 parte de la 05.7. Corrige el clic de ataque y permite iniciar el duelo golpeando a Sasuke durante el recorrido. El Rasengan consume 35 de chakra y hace 38 de daño directo. Se probó a 1,6, 9 y 17,5 m en terreno despejado. El HUD distingue daño, guardia, recuperación y sustitución. Genin es la dificultad inicial y reduce un 40 % el daño recibido antes del redondeo. El Chidori mantiene su dirección inicial y deja una ventana para contraatacar. Se regeneraron ambos GLB animados en Blender.
 

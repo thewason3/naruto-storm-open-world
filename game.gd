@@ -71,7 +71,8 @@ var chakra_dash_dir = Vector3.ZERO
 var air_chase_t = 0.0
 var air_combo = 0
 var kunai_cd = 0.0
-var kunai_toggle = false
+var kunai_toggle = true
+var arms = preload("res://combat_arms.gd").new()
 var knockdown_t = 0.0
 var getup_t = 0.0
 var knock_vel = Vector3.ZERO
@@ -82,7 +83,7 @@ var atk_dur = 0.0
 var atk_hit_at = 0.0
 var atk_hit_done = true
 var atk_dmg = 12
-var atk_reach = 2.7
+var atk_reach = 1.5
 var atk_knock = 3.5
 var atk_launch = 0.0
 var atk_heavy = false
@@ -285,6 +286,9 @@ func fighter(id, offset, angle):
 	model.scale = Vector3.ONE * 0.31
 	model.rotation.y = angle
 	model.position = -(model.transform.basis * offset)
+	if id == "Naruto":
+		body.add_child(orb)
+		arms.bake(body, animator, "ninja")
 	return body
 
 func effect(pos, color, radius):
@@ -363,6 +367,8 @@ func reset():
 	jumps = 0
 	shake_t = 0.0
 	shake_amp = 0.0
+	arms.discard()
+	kunai_toggle = true
 	vfx.clear_projectiles()
 	for i in enemies.size():
 		enemies[i].reset(ai_difficulty)
@@ -614,13 +620,13 @@ func do_chakra_dash() -> bool:
 	return true
 
 func do_kunai_throw() -> bool:
-	if exhausted or kunai_cd > 0.0 or chakra < 5.0 or phase == Phase.LOST or guard_broken > 0.0 or knockdown_t > 0.0 or getup_t > 0.0:
+	if attack > 0 or hurt > 0 or dodge > 0.55 or exhausted or kunai_cd > 0.0 or chakra < 5.0 or phase == Phase.LOST or guard_broken > 0.0 or knockdown_t > 0.0 or getup_t > 0.0:
 		return false
 	chakra -= 5.0
-	kunai_cd = 0.34
-	attack = 0.26
-	atk_dur = 0.26
-	atk_hit_at = 0.11
+	kunai_cd = 0.52
+	attack = 0.50
+	atk_dur = attack
+	atk_hit_at = 0.30
 	atk_hit_done = false
 	atk_is_throw = true
 	atk_special = false
@@ -628,7 +634,7 @@ func do_kunai_throw() -> bool:
 	var t_aim = _preferred_target()
 	if t_aim != null and hero.position.distance_to(t_aim.body.position) < 34.0:
 		face(hero, t_aim.body.position - hero.position)
-	sfx.play_sfx("kunai", 1.05)
+	arms.hold(hero, vfx, kunai_toggle)
 	return true
 
 func do_launch_or_chase():
@@ -687,6 +693,9 @@ func strike(special):
 		feedback = "Rasengan requiere 35 de chakra · Mantén C"
 		feedback_t = 1.1
 		return
+	if hurt > 0 or dodge > 0.55 or chakra_dash_t > 0:
+		queued_action = "rasengan" if special else "combo"
+		return
 	# Storm cancel & input buffering:
 	# - Rasengan cancels melee recovery right after impact (combo -> Rasengan!)
 	# - Pressing Combo during late animation buffers the next hit seamlessly!
@@ -722,7 +731,7 @@ func strike(special):
 				rasengan_dir = delta.normalized()
 				face(hero, rasengan_dir)
 		move_name = "rasengan"
-		atk_hit_at = 0.25 + travel / 26.0
+		atk_hit_at = 0.36 + travel / 26.0
 		atk_dur = atk_hit_at + 0.26
 		attack = atk_dur
 		atk_dmg = 38
@@ -755,11 +764,11 @@ func strike(special):
 		move_name = ["jab", "cross", "kick"][combo]
 		var is_finisher = (combo == 2)
 		combo = (combo + 1) % 3
-		attack = 0.44 if is_finisher else 0.32
+		attack = 0.44 if is_finisher else 0.38
 		atk_dur = attack
 		atk_hit_at = attack * 0.5
 		atk_dmg = 18 if is_finisher else 12
-		atk_reach = 2.7
+		atk_reach = 1.75 if is_finisher else 1.5
 		atk_knock = 8.2 if is_finisher else 2.6
 		atk_launch = 0.0
 		atk_heavy = is_finisher
@@ -776,18 +785,21 @@ func strike(special):
 func _resolve_hero_attack():
 	atk_hit_done = true
 	if atk_is_throw:
-		var origin = hero.position + Vector3.UP * 1.18 + hero.basis.z * 0.55
+		var weapon = arms.release(animator)
+		var origin = weapon.global_position
 		var t_aim = _preferred_target()
 		var aim = hero.basis.z
 		if t_aim != null and hero.position.distance_to(t_aim.body.position) < 34.0:
 			aim = ((t_aim.body.position + Vector3.UP * 1.05) - origin).normalized()
-		vfx.spawn_projectile(origin, aim, hero, 8, kunai_toggle)
+		vfx.launch(weapon, aim, hero, 8, kunai_toggle)
+		sfx.play_sfx("kunai", 1.05)
 		kunai_toggle = !kunai_toggle
 		return
 
 	pulse(hero.position, BLUE if atk_special else GOLD, atk_reach * (0.95 if atk_special else 0.65))
 	if atk_special:
-		var blast_pos = hero.position + hero.basis.z * 1.1 + Vector3.UP * 1.0
+		animator.seek(0.625 * CLIPS.rasengan / 24.0,true)
+		var blast_pos = hero.global_transform * (arms.grip() + Vector3.BACK * 0.1)
 		pulse(blast_pos, Color.WHITE, 2.2)
 		vfx.spawn_burst(blast_pos, BLUE, 20, 9.0, 1.15, 2.6)
 		vfx.spawn_burst(blast_pos, Color.WHITE, 10, 6.0, 0.75, 2.0)
@@ -994,7 +1006,7 @@ func _physics_process(dt):
 		return
 
 	# Consume buffered Storm combo/jutsu input seamlessly
-	if queued_action != "" and (attack <= 0.0 or (atk_hit_done and not atk_special and attack <= 0.10)):
+	if queued_action != "" and hurt <= 0 and dodge <= 0.55 and chakra_dash_t <= 0 and (attack <= 0.0 or (atk_hit_done and not atk_special and attack <= 0.10)):
 		var act = queued_action
 		queued_action = ""
 		if act == "rasengan": strike(true)
@@ -1004,7 +1016,7 @@ func _physics_process(dt):
 	# Synchronized attack impact trigger (Beta 05.1 + Storm Rasengan rush-to-contact)
 	if not atk_hit_done and atk_dur > 0.0:
 		var atk_elapsed = atk_dur - attack
-		if atk_special and atk_elapsed >= 0.25 and rush_target != null and rush_target.alive and hero.position.distance_to(rush_target.body.position) <= 1.55:
+		if atk_special and atk_elapsed >= 0.36 and rush_target != null and rush_target.alive and hero.position.distance_to(rush_target.body.position) <= 1.55:
 			attack = minf(attack, 0.26)
 			_resolve_hero_attack()
 		elif atk_elapsed >= atk_hit_at:
@@ -1064,7 +1076,7 @@ func _physics_process(dt):
 			chakra_dash_t = 0.0
 	elif atk_special and not atk_hit_done and attack > 0.0:
 		dir = rasengan_dir
-		speed = 26.0 if atk_dur - attack >= 0.25 else 0.0
+		speed = 26.0 if atk_dur - attack >= 0.36 else 0.0
 		if rush_target != null and rush_target.alive:
 			var offset = rush_target.body.position - hero.position
 			offset.y = 0
@@ -1085,10 +1097,10 @@ func _physics_process(dt):
 			var to_p = pt.body.position - hero.position
 			to_p.y = 0
 			var d_len = to_p.length()
-			if d_len > 1.35 and d_len < 5.5 and has_line_of_sight(hero.position + Vector3.UP * 1.0, pt.body.position + Vector3.UP * 1.0):
+			if d_len > 0.98 and d_len < 5.5 and has_line_of_sight(hero.position + Vector3.UP * 1.0, pt.body.position + Vector3.UP * 1.0):
 				dir = to_p.normalized()
 				face(hero, dir)
-				speed = 8.5
+				speed = minf(8.5,(d_len-0.95)/dt)
 			else:
 				speed = 1.5
 	elif dodge > 0.55:
@@ -1267,7 +1279,7 @@ var hurt = 0.0
 var landing = 0.0
 
 func setup_motion(model):
-	setup_rasengan(model)
+	setup_rasengan()
 	animator = model.find_children("*", "AnimationPlayer")[0]
 	var source = animator.get_animation("Object_582")
 	var library = AnimationLibrary.new()
@@ -1334,14 +1346,16 @@ func animate_hero(speed, dt):
 		var stride = {"walk": 5.5, "run": 10.8, "climb": 8.5}[id] * 0.31
 		animator.speed_scale = clampf(speed * CLIPS[id] / (24.0 * stride), 0.18, 2.0)
 
-	orb.visible = id == "rasengan" and not atk_hit_done
+	orb.visible = id == "rasengan" and (not atk_hit_done or attack > 0.20)
 	if orb.visible:
 		orb.rotate_z(dt * 22)
 		var p = clampf(attack / maxf(0.1, atk_dur), 0.0, 1.0)
-		orb.scale = Vector3.ONE * (0.55 + 0.85 * sin(p * PI))
+		orb.scale = Vector3.ONE * (0.25 + smoothstep(0.0, 0.25, 1.0-p))
 	var clip = "ninja/" + id
 	if animator.assigned_animation != clip:
-		animator.play(clip, 0.14 if id in ["idle", "run", "walk"] else 0.065)
+		# A timed blend freezes at its first pose while speed_scale is zero.
+		var blend = 0.14 if id in ["idle", "run", "walk"] else 0.065
+		animator.play(clip, 0.0 if id == move_name and attack > 0 else blend)
 
 	if id in ["jab", "cross", "kick", "rasengan", "air_hit", "launch", "throw"]:
 		animator.speed_scale = 0
@@ -1349,23 +1363,25 @@ func animate_hero(speed, dt):
 		if id == "rasengan":
 			progress = 0.625 * (atk_dur - attack) / atk_hit_at if not atk_hit_done else 1.0 - 0.375 * attack / 0.26
 		animator.seek(progress * CLIPS[id] / 24.0, true)
+	if arms.held:
+		if atk_is_throw and not atk_hit_done: arms.follow()
+		else: arms.discard()
+	if orb.visible:
+		orb.position = arms.grip() + Vector3(0,0.06,0.10)
+
 
 var orb = MeshInstance3D.new()
 
-func setup_rasengan(model):
-	var skeleton = model.find_children("*", "Skeleton3D")[0]
-	var palm = BoneAttachment3D.new()
-	skeleton.add_child(palm)
-	palm.bone_name = "DEF-hand.R_0676"
-	palm.add_child(orb)
+func setup_rasengan():
 	orb.mesh = SphereMesh.new()
-	orb.position.y = 0.38
-	var mat = StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = BLUE
+	orb.mesh.radius = 0.15
+	orb.mesh.height = 0.30
+	var mat = ShaderMaterial.new()
+	mat.shader = preload("res://rasengan.gdshader")
 	orb.material_override = mat
 	for angle in [0.0, 1.1, 2.2]:
-		var arc = effect(Vector3.ZERO, Color.WHITE, 0.62)
+		var arc = effect(Vector3.ZERO, Color("b0faff"), 0.17)
+		arc.mesh.inner_radius = 0.166
 		arc.reparent(orb, false)
 		arc.rotation.x = angle
 	orb.hide()

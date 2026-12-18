@@ -1,4 +1,4 @@
-# Beta 06.1 · Controles de PC (Estilo RPG + Storm)
+# Beta 06.2 · Controles de PC (Estilo RPG + Storm)
 
 Haz clic en un rival para fijarlo. A corta distancia el mismo clic inicia el combo. También puedes atacar con clic izquierdo fuera de la interfaz. Mantén el botón derecho para girar la cámara y bloquear durante el duelo.
 
@@ -26,7 +26,7 @@ Haz clic en un rival para fijarlo. A corta distancia el mismo clic inicia el com
 | **1** / **Clic Izq.** / `J` | Combo terrestre (3 golpes con derribo) o combo aéreo (3 golpes en el aire) |
 | **2** / `L` | Lanzar al enemigo al aire (en el suelo) o persecución aérea (cuando está en el aire) |
 | **3** / `K` | Rasengan — consume 35 de chakra, 38 de daño directo y alcance de aproximación de hasta 18 m con camino libre |
-| **4** / `I` | Lanzar kunai / shuriken (5 CH) — apunta al rival seleccionado o a la mira central |
+| **4** / `I` | Lanzar shuriken y kunai por turnos (5 CH). El arma sale de la mano tras 0,30 s — apunta al rival seleccionado o a la mira central |
 | **5** / `U` | Impulso Chakra hacia el objetivo (Chakra Dash, 12 CH; cancela combos) |
 | **6** / `Z` | Sustitución con tronco (Kawarimi) — hasta 4 cargas recargables; aparece detrás del atacante |
 | **Clic Der.** / `V` | Mantener para bloquear (absorbe daño hasta ruptura de defensa) |
