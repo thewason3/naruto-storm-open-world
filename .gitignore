@@ -1,0 +1,4 @@
+.godot/
+assets/**/*.import
+assets/**/*_[0-9]*.png
+assets/**/*_[0-9]*.jpg
