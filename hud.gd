@@ -6,13 +6,13 @@ const GOLD = Color("f8cf80")
 const IVORY = Color("fff2d5")
 const MUTED = Color("c7c0b4")
 const SKILLS = [
-	["combo", "J", "Combo", "Suelo/Aire"],
-	["launch", "L", "Lanzar", "Aéreo"],
-	["rasengan", "K", "Rasengan", "35 CH"],
-	["kunai", "I", "Kunai", "5 CH"],
-	["dash", "U", "Impulso", "12 CH"],
-	["guard", "V", "Bloqueo", "Mantén"],
-	["sub", "Z", "Tronco", "× 4"],
+	["combo", "1", "Combo", "Suelo/Aire"],
+	["launch", "2", "Lanzar", "Aéreo"],
+	["rasengan", "3", "Rasengan", "35 CH"],
+	["kunai", "4", "Kunai", "5 CH"],
+	["dash", "5", "Impulso", "12 CH"],
+	["guard", "Der", "Bloqueo", "Mantén"],
+	["sub", "6", "Tronco", "× 4"],
 	["dash", "X", "Esquiva", "15 CH"],
 	["charge", "C", "Cargar", "Mantén"],
 	["lock", "Tab", "Fijar", "Objetivo"]
@@ -21,11 +21,26 @@ const DIFF_NAMES = ["GENIN", "CHUNIN", "JONIN"]
 var icons = {}
 var game
 var font = ThemeDB.fallback_font
+var click_zones: Array = [] # [{rect: Rect2, action: Callable}]
 
 func _ready():
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for name in ["combo", "launch", "rasengan", "kunai", "dash", "guard", "sub", "charge", "lock", "jump", "run", "crest"]:
 		icons[name] = load("res://ui/" + name + ".svg")
+
+func _to_canvas(screen_pos: Vector2) -> Vector2:
+	var vp = get_viewport().get_visible_rect().size
+	if vp.x <= 0 or vp.y <= 0: return screen_pos
+	return Vector2(screen_pos.x * 1280.0 / vp.x, screen_pos.y * 720.0 / vp.y)
+
+func handle_click(screen_pos: Vector2) -> bool:
+	if not game or not game.active or not visible: return false
+	var pt = _to_canvas(screen_pos)
+	for z in click_zones:
+		if z.rect.has_point(pt):
+			z.action.call()
+			return true
+	return false
 
 func plate(x, y, w, h, fill = INK, border = BRONZE, r = 6):
 	var box = StyleBoxFlat.new()
@@ -40,19 +55,30 @@ func word(msg, x, y, w, px = 15, tint = IVORY, align = HORIZONTAL_ALIGNMENT_CENT
 	draw_string_outline(font, pos, msg, align, w, px, 3, Color("090b11"))
 	draw_string(font, pos, msg, align, w, px, tint)
 
-func bar(x, y, v, col, caption, w = 232, h = 20):
+func bar(x, y, v, col, caption, w = 232, h = 20, max_v = 100.0):
 	plate(x, y, w, h, Color("090e18"), BRONZE, 3)
-	var width = (w - 4) * clampf(v / 100.0, 0, 1)
+	var width = (w - 4) * clampf(v / maxf(1.0, max_v), 0, 1)
 	draw_rect(Rect2(x + 2, y + 2, width, h - 4), col)
 	draw_rect(Rect2(x + 2, y + 2, width, 5), Color(1, 1, 1, 0.19))
 	for j in range(1, 10):
 		draw_rect(Rect2(x + 2 + j * (w - 4) / 10.0, y + 2, 1, h - 4), Color(0, 0, 0, 0.3))
 	word(caption, x + 7, y + h - 5, 100, 11, IVORY, HORIZONTAL_ALIGNMENT_LEFT)
-	word("%d / 100" % v, x + w - 126, y + h - 5, 120, 11, IVORY, HORIZONTAL_ALIGNMENT_RIGHT)
+	word("%d / %d" % [int(v), int(max_v)], x + w - 126, y + h - 5, 120, 11, IVORY, HORIZONTAL_ALIGNMENT_RIGHT)
 
 func _draw():
 	if not game or not game.active: return
 	var g = game
+	click_zones.clear()
+
+	# Center aim reticle (cursor/mira central) when camera is captured
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not g.map_open:
+		var c = Vector2(640, 360)
+		var r_col = Color("ffca59") if g.locked_enemy != null else Color(1.0, 0.98, 0.9, 0.85)
+		draw_circle(c, 2.2, r_col)
+		for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+			draw_line(c + dir * 6.0, c + dir * 13.0, Color("090b11"), 3.5, true)
+			draw_line(c + dir * 6.5, c + dir * 12.5, r_col, 1.8, true)
+
 	# Left player plate (HP, Chakra, Guard, 4 Substitution Logs)
 	plate(39, 20, 326, 124)
 	plate(42, 23, 320, 118, Color("181d29"), Color("53412d"))
@@ -62,7 +88,6 @@ func _draw():
 	bar(104, 74, g.chakra, Color("1379b2"), "CHAKRA", 244, 19)
 	var g_col = Color("ff4747") if g.guard_broken > 0.0 else (Color("ffca59") if g.guard_hp < 35.0 else Color("2db5d8"))
 	bar(104, 97, g.guard_hp, g_col, "ROTA" if g.guard_broken > 0.0 else "DEFENSA", 244, 15)
-	# 4 Substitution log pips
 	word("TRONCOS", 104, 130, 74, 11, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	for i in g.max_subs:
 		var px = 180 + i * 42
@@ -83,47 +108,81 @@ func _draw():
 		var dx = floor(sqrt(33 * 33 - y * y))
 		draw_texture_rect_region(icons.crest, Rect2(64 - dx, 76 + y, dx * 2, 1), Rect2((33 - dx) * 192 / 66.0, (33 + y) * 192 / 66.0, dx * 384 / 66.0, 192 / 66.0))
 
-	# Right mission & difficulty plate
-	plate(912, 20, 344, 140)
-	plate(916, 24, 336, 132, Color("181d29"), Color("53412d"))
-	word("RANGO D", 932, 46, 86, 13, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
-	word("IA: %s  ·  %s" % [DIFF_NAMES[g.ai_difficulty], "1v3" if g.multi_enemy else "1v1"], 1020, 46, 220, 13, Color("88dfff"), HORIZONTAL_ALIGNMENT_RIGHT)
-	draw_line(Vector2(930, 55), Vector2(1240, 55), BRONZE, 1)
+	# Top center: WoW/Albion Target Frame when an enemy is selected, otherwise camera & zone bar
+	if g.locked_enemy != null and g.locked_enemy.alive and g.phase == g.Phase.FIGHT:
+		var t = g.locked_enemy
+		plate(456, 18, 368, 84, INK, GOLD, 8)
+		plate(460, 22, 360, 76, Color("1b1822"), Color("6c4d2f"), 6)
+		word("◈  " + t.id_name.to_upper(), 472, 41, 210, 15, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+		word("%d m  ·  Tab cambiar" % int(g.hero.position.distance_to(t.body.position)), 660, 40, 148, 12, MUTED, HORIZONTAL_ALIGNMENT_RIGHT)
+		bar(472, 47, t.hp, Color("d43a3a"), "OBJETIVO", 336, 18, t.max_hp)
+		var tg_col = Color("ff4747") if t.guard_broken > 0.0 else Color("49c9f0")
+		bar(472, 69, t.guard_hp, tg_col, "ROTA" if t.guard_broken > 0.0 else "DEFENSA", 218, 14)
+		for i in t.max_subs:
+			var spx = 698 + i * 27
+			plate(spx, 70, 23, 12, Color("9a6233") if i < t.subs else Color("11141d"), GOLD if i < t.subs else BRONZE, 3)
+	else:
+		plate(526, 18, 228, 30)
+		word("Q   ‹   CÁMARA   ›   E", 526, 38, 228, 14, GOLD)
+		var area = g.zone
+		if area.is_empty():
+			var pos = g.hero.position
+			if pos.z > 103: area = "Ribera sur"
+			elif pos.x < -50: area = "Barrio Uchiha"
+			elif pos.x > 50: area = "Artesanos"
+			elif pos.z < 18: area = "Distrito del Hokage"
+			else: area = "Mercado central"
+		plate(468, 54, 344, 28)
+		word(area + "   ·   M Mapa   N Luz", 470, 73, 340, 13, GOLD)
+
+	# Right mission & clickable AI difficulty / 1v1-1v3 plate
+	plate(912, 20, 344, 144)
+	plate(916, 24, 336, 136, Color("181d29"), Color("53412d"))
+	word("RANGO D", 930, 45, 84, 13, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	word("IA: %s · %s" % [DIFF_NAMES[g.ai_difficulty], "1v3" if g.multi_enemy else "1v1"], 1018, 45, 220, 13, Color("88dfff"), HORIZONTAL_ALIGNMENT_RIGHT)
+	draw_line(Vector2(930, 54), Vector2(1240, 54), BRONZE, 1)
 	var lines = g.objective.split("\n")
 	for i in lines.size():
-		word(lines[i], 924, 78 + i * 21, 320, 15 if i == 0 else 13, IVORY if i == 0 else GOLD)
-	word("%.1f s   /   Récord %.1f s" % [g.elapsed, g.best], 924, 126, 320, 12, MUTED)
-	word("1/2/3 Dificultad    ·    G Modo %s" % ("1v1" if g.multi_enemy else "1v3"), 924, 146, 320, 12, GOLD)
+		word(lines[i], 924, 75 + i * 20, 320, 15 if i == 0 else 13, IVORY if i == 0 else GOLD)
+	word("%.1f s   /   Récord %.1f s" % [g.elapsed, g.best], 924, 120, 320, 12, MUTED)
 
-	# Top center camera & zone bar
-	plate(526, 18, 228, 30)
-	word("Q   ‹   CÁMARA   ›   E", 526, 38, 228, 14, GOLD)
-	var area = g.zone
-	if area.is_empty():
-		var pos = g.hero.position
-		if pos.z > 103: area = "Ribera sur"
-		elif pos.x < -50: area = "Barrio Uchiha"
-		elif pos.x > 50: area = "Artesanos"
-		elif pos.z < 18: area = "Distrito del Hokage"
-		else: area = "Mercado central"
-	plate(468, 54, 344, 28)
-	word(area + "   ·   M Mapa   N Luz", 470, 73, 340, 13, GOLD)
+	# Clickable Difficulty + 1v1/1v3 buttons
+	for d in 3:
+		var bx = 928 + d * 76
+		var r = Rect2(bx, 130, 70, 22)
+		var active_d = g.ai_difficulty == d
+		plate(r.position.x, r.position.y, r.size.x, r.size.y, Color("3c2d1f") if active_d else Color("111520"), GOLD if active_d else BRONZE, 4)
+		word(DIFF_NAMES[d], r.position.x, r.position.y + 15, r.size.x, 11, GOLD if active_d else MUTED)
+		var d_idx = d
+		click_zones.append({"rect": r, "action": func(): g.set_difficulty(d_idx)})
+	var rm = Rect2(1158, 130, 82, 22)
+	plate(rm.position.x, rm.position.y, rm.size.x, rm.size.y, Color("3b1e24") if g.multi_enemy else Color("111520"), GOLD if g.multi_enemy else BRONZE, 4)
+	word("1v3 [G]" if g.multi_enemy else "1v1 [G]", rm.position.x, rm.position.y + 15, rm.size.x, 11, GOLD if g.multi_enemy else IVORY)
+	click_zones.append({"rect": rm, "action": func(): g.toggle_multi_enemy()})
 
-	# Bottom compact RPG skill bar (10 skills)
+	# Bottom compact RPG skill bar (10 clickable skills with 1-6 near WASD)
 	var bar_w = 780
 	var bar_x = (1280 - bar_w) / 2
 	plate(bar_x, 592, bar_w, 118)
 	plate(bar_x + 4, 596, bar_w - 8, 110, Color("181b26"), Color("58432d"))
-	var key_codes = [KEY_J, KEY_L, KEY_K, KEY_I, KEY_U, KEY_V, KEY_Z, KEY_X, KEY_C, KEY_TAB]
+	var key_pairs = [
+		[KEY_1, KEY_J], [KEY_2, KEY_L], [KEY_3, KEY_K], [KEY_4, KEY_I], [KEY_5, KEY_U],
+		[KEY_V, KEY_V], [KEY_6, KEY_Z], [KEY_X, KEY_X], [KEY_C, KEY_C], [KEY_TAB, KEY_TAB]
+	]
 	for i in SKILLS.size():
 		var skill = SKILLS[i]
 		var sx = bar_x + 16 + i * 75
+		var slot_rect = Rect2(sx - 4, 602, 66, 98)
+		var s_idx = i
+		click_zones.append({"rect": slot_rect, "action": func(): g.trigger_skill_slot(s_idx)})
+
 		var cooldown = 0.0
 		if i in [0, 1, 2]: cooldown = g.attack
 		elif i == 3: cooldown = g.kunai_cd
 		elif i == 7: cooldown = g.dodge
 		var blocked = (i == 2 and g.chakra < 35) or (i == 3 and g.chakra < 5) or (i == 4 and g.chakra < 12) or (i == 6 and g.subs <= 0) or (i == 7 and g.chakra < 15) or (i == 5 and g.guard_broken > 0.0)
-		var pressed = Input.is_key_pressed(key_codes[i]) or (i == 5 and g.guarding) or (i == 9 and g.locked_enemy != null)
+		var kp = key_pairs[i]
+		var pressed = Input.is_key_pressed(kp[0]) or Input.is_key_pressed(kp[1]) or (i == 5 and g.guarding) or (i == 9 and g.locked_enemy != null)
 		plate(sx - 3, 605, 62, 62, Color("2a2020"), GOLD if pressed else BRONZE)
 		draw_texture_rect(icons[skill[0]], Rect2(sx, 608, 56, 56), false)
 		if cooldown > 0.0 or blocked:
@@ -136,16 +195,17 @@ func _draw():
 		word(sub_txt, sx - 9, 697, 74, 11, Color("88dfff") if i in [2, 3, 4, 7] else MUTED)
 
 	# Bottom left & right quick control hints
-	plate(16, 641, 220, 66)
-	word("WASD Mover   F Hablar", 16, 665, 220, 13)
-	word("H Ocultar   R Reiniciar", 16, 688, 220, 13, MUTED)
-	plate(1044, 641, 220, 66)
-	var hint = "Shift+W Trepar · Esp ×2"
+	plate(16, 641, 224, 66)
+	word("WASD Mover · F Hablar", 16, 665, 224, 13)
+	word("Alt/Esc Cursor · H/R UI", 16, 688, 224, 13, MUTED)
+	plate(1040, 641, 224, 66)
+	var hint = "1-6 Poderes · Clic atacar"
 	if g.climbing: hint = "Trepando  −16 CH/s"
 	elif g.water_step: hint = "Sobre agua  −10 CH/s"
 	elif g.knockdown_t > 0.0: hint = "Espacio  Recuperarse"
-	word(hint, 1044, 665, 220, 13, GOLD)
-	word("Rueda Zoom · Clic Der Bloq", 1044, 688, 220, 13, MUTED)
+	elif Input.mouse_mode == Input.MOUSE_MODE_VISIBLE: hint = "Clic en rival o poder"
+	word(hint, 1040, 665, 224, 13, GOLD)
+	word("Shift+W Trepar · Esp ×2", 1040, 688, 224, 13, MUTED)
 
 	if g.map_open: village_map(g)
 

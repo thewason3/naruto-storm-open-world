@@ -1,6 +1,6 @@
-# Beta 05 · Controles de PC
+# Beta 05.5 · Controles de PC (Estilo RPG + Storm)
 
-Haz clic dentro del juego para controlar la cámara con el ratón. Esc libera el puntero.
+Haz clic dentro del juego para capturar la cámara con mira central. Pulsa **Alt** o **Esc** en cualquier momento para mostrar el cursor libre: con el cursor libre puedes **hacer clic directamente en un enemigo para seleccionarlo** (estilo WoW / Albion), **hacer clic en cualquier icono de poder en la barra inferior** y arrastrar con **Clic derecho** para girar la cámara.
 
 ## Movimiento y Exploración
 
@@ -9,6 +9,7 @@ Haz clic dentro del juego para controlar la cámara con el ratón. Esc libera el
 | W A S D | Moverse con relación a la cámara |
 | Q / E | Girar la cámara hacia la izquierda / derecha |
 | Ratón / Rueda | Cámara orbital y ajuste de distancia (zoom) |
+| Alt / Esc | Alternar cursor libre (para hacer clic en enemigos o botones de poderes) |
 | F | Hablar con Kakashi para comenzar la misión |
 | Shift | Mantener para correr |
 | Shift + W | Correr contra una pared o un tronco para subir con chakra |
@@ -18,22 +19,22 @@ Haz clic dentro del juego para controlar la cámara con el ratón. Esc libera el
 | H | Mostrar u ocultar la interfaz y el marcador |
 | R | Reiniciar el reto |
 
-## Combate (Fase 3 · Beta 05)
+## Combate (Teclas `1`–`6` cerca de `WASD` + Ratón + Atajos clásicos)
 
-| Tecla | Acción |
+| Tecla / Ratón | Acción |
 |---|---|
-| Tab | Fijar, cambiar o liberar enemigo objetivo (cámara dinámica) |
-| J | Combo terrestre (3 golpes con derribo) o combo aéreo (3 golpes en el aire) |
-| L | Lanzar al enemigo al aire (en el suelo) o persecución aérea (cuando el rival está en el aire) |
-| K | Rasengan — consume 35 de chakra, alto daño y derribo |
-| I | Lanzar kunai / shuriken — consume 5 de chakra (bloqueado por paredes) |
-| U | Desplazamiento rápido con chakra hacia el objetivo (Chakra Dash, 12 CH; cancela combos) |
-| V / Clic derecho | Mantener para bloquear (absorbe daño hasta ruptura de defensa) |
-| Z | Sustitución con tronco (Kawarimi) — hasta 4 cargas recargables; aparece detrás del atacante |
-| X | Esquiva direccional — consume 15 de chakra |
-| C | Mantener para cargar chakra |
-| 1 / 2 / 3 | Cambiar dificultad de la IA: 1 Genin (fácil), 2 Chunin (normal), 3 Jonin (difícil) |
-| G | Alternar duelo 1v1 contra Sasuke o combate múltiple 1v3 |
+| **1** / **Clic Izq.** / `J` | Combo terrestre (3 golpes con derribo) o combo aéreo (3 golpes en el aire) |
+| **2** / `L` | Lanzar al enemigo al aire (en el suelo) o persecución aérea (cuando está en el aire) |
+| **3** / `K` | Rasengan — consume 35 de chakra, alto daño y derribo |
+| **4** / `I` | Lanzar kunai / shuriken (5 CH) — apunta al rival seleccionado o a la mira central |
+| **5** / `U` | Impulso Chakra hacia el objetivo (Chakra Dash, 12 CH; cancela combos) |
+| **6** / `Z` | Sustitución con tronco (Kawarimi) — hasta 4 cargas recargables; aparece detrás del atacante |
+| **Clic Der.** / `V` | Mantener para bloquear (absorbe daño hasta ruptura de defensa) |
+| **X** | Esquiva direccional — consume 15 de chakra |
+| **C** | Mantener para cargar chakra |
+| **Tab** / **Clic en rival** / **Clic medio** | Seleccionar, cambiar o liberar enemigo objetivo (marco de objetivo arriba) |
+| **F1 / F2 / F3** (o clic en el HUD) | Dificultad de la IA: Genin (fácil), Chunin (normal), Jonin (difícil) |
+| **G** (o clic en el HUD) | Alternar duelo 1v1 contra Sasuke o combate múltiple 1v3 |
 
 ## Explorar Konoha
 

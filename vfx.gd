@@ -99,27 +99,37 @@ func spawn_projectile(origin: Vector3, dir: Vector3, owner_body: Node, dmg: int,
 	if forward.length_squared() < 0.001:
 		forward = Vector3.FORWARD
 	if is_shuriken:
-		# Four-point spinning ninja shuriken
+		# Four-point spinning ninja shuriken (~0.30m)
 		var mat = _mat(Color("dce4ea"), 1.0)
 		for a in [0.0, PI * 0.5]:
 			var blade = MeshInstance3D.new()
 			blade.mesh = box_mesh
-			blade.scale = Vector3(3.1, 0.18, 0.65)
+			blade.scale = Vector3(2.1, 0.14, 0.45)
 			blade.rotation.y = a
 			blade.material_override = mat
 			root.add_child(blade)
 	elif kunai_scene:
 		var k = kunai_scene.instantiate()
-		k.scale = Vector3.ONE * 0.012
+		# Raw kunai_naruto.glb is ~409.7 units long along +Z; scale to ~0.41m and point tip along -Z.
+		k.scale = Vector3.ONE * 0.0010
+		k.rotation.y = PI
+		k.position = Vector3(0.0, 0.0, 0.14)
 		root.add_child(k)
 	else:
 		var blade = MeshInstance3D.new()
 		blade.mesh = box_mesh
-		blade.scale = Vector3(0.45, 0.22, 3.2)
+		blade.scale = Vector3(0.35, 0.18, 2.6)
 		blade.material_override = _mat(Color("cfd8dc"), 1.0)
 		root.add_child(blade)
+	# Subtle flight streak behind projectile
+	var streak = MeshInstance3D.new()
+	streak.mesh = box_mesh
+	streak.scale = Vector3(0.18, 0.18, 4.2)
+	streak.position = Vector3(0.0, 0.0, 0.42)
+	streak.material_override = _mat(Color("b6f6ff"), 0.55)
+	root.add_child(streak)
 	root.look_at(origin + forward, Vector3.UP)
-	var spd = 25.0 if is_shuriken else 29.0
+	var spd = 27.0 if is_shuriken else 32.0
 	projectiles.append({
 		"node": root,
 		"pos": origin,

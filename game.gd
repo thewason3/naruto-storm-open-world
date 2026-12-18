@@ -387,48 +387,121 @@ func toggle_lock_on():
 			locked_enemy = null
 			sfx.play_sfx("lock", 0.78)
 
+var right_dragging = false
+var hud_guard_t = 0.0
+var hud_charge_t = 0.0
+
+func aim_point_from_camera() -> Vector3:
+	var vp = get_viewport().get_visible_rect().size
+	var center = vp * 0.5
+	var ray_o = camera.project_ray_origin(center)
+	var ray_d = camera.project_ray_normal(center)
+	var q = PhysicsRayQueryParameters3D.create(ray_o, ray_o + ray_d * 48.0, 1 | 2)
+	q.exclude = [hero.get_rid()]
+	var hit = get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		return hit.position
+	return ray_o + ray_d * 35.0
+
+func select_enemy_at_screen_pos(screen_pos: Vector2) -> bool:
+	var ray_o = camera.project_ray_origin(screen_pos)
+	var ray_d = camera.project_ray_normal(screen_pos)
+	var best_e = null
+	var best_d = 1.65
+	for e in alive_enemies():
+		var p = e.body.position + Vector3.UP * 1.0
+		var v = p - ray_o
+		var proj = v.dot(ray_d)
+		if proj < 0.5 or proj > 45.0: continue
+		var perp = (v - ray_d * proj).length()
+		if perp < best_d:
+			best_d = perp
+			best_e = e
+	if best_e != null:
+		locked_enemy = best_e
+		sfx.play_sfx("lock", 1.05)
+		return true
+	return false
+
+func trigger_skill_slot(slot_idx: int):
+	match slot_idx:
+		0: strike(false)
+		1: do_launch_or_chase()
+		2: strike(true)
+		3: do_kunai_throw()
+		4: do_chakra_dash()
+		5: hud_guard_t = 0.75
+		6: do_substitution()
+		7: _do_evade()
+		8: hud_charge_t = 1.0
+		9: toggle_lock_on()
+
+func set_difficulty(diff: int):
+	ai_difficulty = clampi(diff, 0, 2)
+	var sub_cap = [1, 2, 4][ai_difficulty]
+	for e in enemies:
+		e.max_subs = sub_cap
+		e.subs = mini(e.subs, sub_cap)
+
+func toggle_multi_enemy():
+	multi_enemy = !multi_enemy
+	for i in range(1, enemies.size()):
+		enemies[i].reset(ai_difficulty)
+	_sync_enemy_visibility()
+	_sync_enemy_hp_total()
+
 func _input(event):
 	if not active: return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		yaw -= event.relative.x * 0.003
-		pitch = clampf(pitch + event.relative.y * 0.003, -0.18, 1.1)
-	if event is InputEventMouseButton and event.pressed:
-		match event.button_index:
-			MOUSE_BUTTON_WHEEL_UP: zoom = maxf(2.6, zoom - 0.45)
-			MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(8.5, zoom + 0.45)
-			MOUSE_BUTTON_LEFT: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if event is InputEventMouseMotion:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or right_dragging:
+			yaw -= event.relative.x * 0.003
+			pitch = clampf(pitch + event.relative.y * 0.003, -0.18, 1.1)
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_RIGHT:
+			if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+				right_dragging = event.pressed
+		if event.pressed:
+			match event.button_index:
+				MOUSE_BUTTON_WHEEL_UP: zoom = maxf(2.6, zoom - 0.45)
+				MOUSE_BUTTON_WHEEL_DOWN: zoom = minf(8.5, zoom + 0.45)
+				MOUSE_BUTTON_LEFT:
+					if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+						if overlay.handle_click(event.position):
+							return
+						if select_enemy_at_screen_pos(event.position):
+							return
+						Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+					else:
+						# Quick melee combo with Left Click when camera is captured
+						strike(false)
+				MOUSE_BUTTON_MIDDLE:
+					toggle_lock_on()
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	match event.keycode:
-		KEY_ESCAPE: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		KEY_ESCAPE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			right_dragging = false
+		KEY_ALT:
+			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			else:
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		KEY_M: map_open = !map_open
 		KEY_N: daylight = fmod(daylight + 0.5, 1.0)
 		KEY_H:
 			hud.visible = !hud.visible
 			target.visible = hud.visible
 		KEY_R: reset()
-		KEY_1:
-			ai_difficulty = EnemyFighter.Diff.GENIN
-			for e in enemies: e.max_subs = 1; e.subs = mini(e.subs, 1)
-		KEY_2:
-			ai_difficulty = EnemyFighter.Diff.CHUNIN
-			for e in enemies: e.max_subs = 2; e.subs = mini(e.subs, 2)
-		KEY_3:
-			ai_difficulty = EnemyFighter.Diff.JONIN
-			for e in enemies: e.max_subs = 4
-		KEY_G:
-			multi_enemy = !multi_enemy
-			for i in range(1, enemies.size()):
-				enemies[i].reset(ai_difficulty)
-			_sync_enemy_visibility()
-			_sync_enemy_hp_total()
-		KEY_TAB:
-			toggle_lock_on()
+		KEY_F1: set_difficulty(EnemyFighter.Diff.GENIN)
+		KEY_F2: set_difficulty(EnemyFighter.Diff.CHUNIN)
+		KEY_F3: set_difficulty(EnemyFighter.Diff.JONIN)
+		KEY_G: toggle_multi_enemy()
+		KEY_TAB: toggle_lock_on()
 		KEY_F:
 			if phase == Phase.BRIEF and hero.position.distance_to(teacher.position) < 4:
 				phase = Phase.RUN
 		KEY_SPACE:
 			if knockdown_t > 0.0 and hero.is_on_floor():
-				# Quick tech recovery from knockdown
 				knockdown_t = 0.0
 				getup_t = 0.25
 				sub_invuln = 0.35
@@ -441,18 +514,13 @@ func _input(event):
 					animator.play("ninja/jump", 0.06)
 					animator.seek(0.0)
 				vfx.spawn_dust(hero.position, 4, 0.85)
-		KEY_X:
-			_do_evade()
-		KEY_Z:
-			do_substitution()
-		KEY_U:
-			do_chakra_dash()
-		KEY_I:
-			do_kunai_throw()
-		KEY_L:
-			do_launch_or_chase()
-		KEY_J, KEY_K:
-			strike(event.keycode == KEY_K)
+		KEY_1, KEY_J: strike(false)
+		KEY_2, KEY_L: do_launch_or_chase()
+		KEY_3, KEY_K: strike(true)
+		KEY_4, KEY_I: do_kunai_throw()
+		KEY_5, KEY_U: do_chakra_dash()
+		KEY_6, KEY_Z: do_substitution()
+		KEY_X: _do_evade()
 
 func _input_move_dir() -> Vector3:
 	return Vector3(
@@ -550,9 +618,11 @@ func do_kunai_throw() -> bool:
 	atk_is_throw = true
 	atk_special = false
 	move_name = "throw"
-	var target_e = _preferred_target()
-	if target_e != null:
-		face(hero, target_e.body.position - hero.position)
+	if locked_enemy != null and locked_enemy.alive:
+		face(hero, locked_enemy.body.position - hero.position)
+	else:
+		var aim_pt = aim_point_from_camera()
+		face(hero, aim_pt - hero.position)
 	sfx.play_sfx("kunai", 1.05)
 	return true
 
@@ -664,11 +734,15 @@ func strike(special):
 func _resolve_hero_attack():
 	atk_hit_done = true
 	if atk_is_throw:
-		var t = _preferred_target()
-		var origin = hero.position + Vector3.UP * 1.15 + hero.basis.z * 0.55
-		var aim = hero.basis.z
-		if t != null and hero.position.distance_to(t.body.position) < 26.0:
-			aim = ((t.body.position + Vector3.UP * 1.0) - origin).normalized()
+		var origin = hero.position + Vector3.UP * 1.18 + hero.basis.z * 0.55
+		var aim: Vector3
+		if locked_enemy != null and locked_enemy.alive and hero.position.distance_to(locked_enemy.body.position) < 34.0:
+			aim = ((locked_enemy.body.position + Vector3.UP * 1.05) - origin).normalized()
+		else:
+			var target_pt = aim_point_from_camera()
+			aim = (target_pt - origin).normalized()
+			if aim.length_squared() < 0.001:
+				aim = hero.basis.z
 		vfx.spawn_projectile(origin, aim, hero, 8, kunai_toggle)
 		kunai_toggle = !kunai_toggle
 		return
@@ -840,6 +914,8 @@ func _physics_process(dt):
 	shake_t = maxf(0.0, shake_t - dt)
 	step_dust_t = maxf(0.0, step_dust_t - dt)
 	charge_sfx_t = maxf(0.0, charge_sfx_t - dt)
+	hud_guard_t = maxf(0.0, hud_guard_t - dt)
+	hud_charge_t = maxf(0.0, hud_charge_t - dt)
 
 	# Substitution log regeneration
 	if subs < max_subs and hurt <= 0.0:
@@ -861,7 +937,8 @@ func _physics_process(dt):
 		if guard_broken <= 0.0:
 			guard_hp = 60.0
 	else:
-		var want_guard = (Input.is_key_pressed(KEY_V) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) and attack <= 0.0 and dodge <= 0.55 and knockdown_t <= 0.0 and getup_t <= 0.0 and hero.is_on_floor() and phase != Phase.LOST
+		var rmb_guard = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		var want_guard = (Input.is_key_pressed(KEY_V) or rmb_guard or hud_guard_t > 0.0) and attack <= 0.0 and dodge <= 0.55 and knockdown_t <= 0.0 and getup_t <= 0.0 and hero.is_on_floor() and phase != Phase.LOST
 		guarding = want_guard
 		if not guarding:
 			guard_hp = minf(100.0, guard_hp + 18.0 * dt)
@@ -883,7 +960,7 @@ func _physics_process(dt):
 
 	var dir = _input_move_dir()
 	var speed = 8.0 if Input.is_key_pressed(KEY_SHIFT) else 3.3
-	if Input.is_key_pressed(KEY_C) and not guarding and knockdown_t <= 0.0 and getup_t <= 0.0 and guard_broken <= 0.0:
+	if (Input.is_key_pressed(KEY_C) or hud_charge_t > 0.0) and not guarding and knockdown_t <= 0.0 and getup_t <= 0.0 and guard_broken <= 0.0:
 		chakra = minf(100, chakra + dt * 32)
 		speed = 1.0
 		if int(clock * 15) % 2 == 0:
