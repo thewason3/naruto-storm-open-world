@@ -59,6 +59,8 @@ var knock_vel := Vector3.ZERO
 var combo_step := 0
 var ai_cd := 0.4
 var ai_react_cd := 0.0
+var ranged_decision_cd := 0.0
+var chidori_dir := Vector3.ZERO
 var ai_charge_t := 0.0
 var ai_guard_t := 0.0
 var ai_strafe_t := 0.0
@@ -290,6 +292,7 @@ func reset(diff: int):
 	knock_vel = Vector3.ZERO
 	combo_step = 0
 	ai_cd = 0.35
+	ranged_decision_cd = 0.0
 	ai_react_cd = 0.6
 	ai_charge_t = 0.0
 	ai_guard_t = 0.0
@@ -348,7 +351,7 @@ func receive_hit(game, dmg: int, knock_dir: Vector3, knock_force: float, launch_
 		return "invuln"
 	# Smart AI Substitution (Kawarimi) if available and off cooldown
 	var diff: int = game.ai_difficulty
-	var sub_chance = [0.15, 0.35, 0.62][diff]
+	var sub_chance = [0.05, 0.28, 0.62][diff]
 	if can_sub and subs > 0 and sub_cd <= 0.0 and not is_downed() and guard_broken <= 0.0 and (is_heavy or hurt_t > 0.0):
 		if randf() < sub_chance:
 			subs -= 1
@@ -390,6 +393,8 @@ func receive_hit(game, dmg: int, knock_dir: Vector3, knock_force: float, launch_
 		return "blocked"
 
 	# Clean hit
+	ai_guard_t = 0.0
+	ai_cd = maxf(ai_cd, 0.65 if diff == Diff.GENIN else 0.38)
 	hp = maxi(0, hp - dmg)
 	atk_timer = 0.0
 	ai_charge_t = 0.0
@@ -472,6 +477,7 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 	# Timers
 	hurt_t = maxf(0.0, hurt_t - dt)
 	ai_cd = maxf(0.0, ai_cd - dt)
+	ranged_decision_cd = maxf(0, ranged_decision_cd - dt)
 	ai_react_cd = maxf(0.0, ai_react_cd - dt)
 	ai_strafe_t = maxf(0.0, ai_strafe_t - dt)
 	dodge_t = maxf(0.0, dodge_t - dt)
@@ -507,9 +513,10 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 	if atk_timer > 0.0:
 		atk_timer -= dt
 		var elapsed_atk = atk_dur - atk_timer
-		game.face(body, flat_to)
+		game.face(body, chidori_dir if atk_move == "chidori" else flat_to)
 		if atk_move == "chidori" and elapsed_atk < atk_hit_at:
-			move = _steer_around_walls(space, dir_to) * 10.5
+			if elapsed_atk >= 0.24:
+				move = chidori_dir * minf(19.0, maxf(0.0, flat_to.dot(chidori_dir) - 1.15) / dt)
 		elif atk_move in ["jab", "cross", "kick"] and elapsed_atk < atk_hit_at:
 			move = dir_to * 2.2
 		if not atk_hit_done and elapsed_atk >= atk_hit_at:
@@ -527,12 +534,12 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 					if fwd.dot(dir_to) > 0.25 or flat_dist < 1.15:
 						game.hero_receive_hit(self, atk_dmg, dir_to, atk_knock, atk_heavy)
 		if atk_timer <= 0.0:
-			ai_cd = [0.68, 0.42, 0.22][diff]
+			ai_cd = [1.05, 0.52, 0.22][diff]
 			atk_move = ""
 	elif hurt_t > 0.0 or guard_broken > 0.0:
 		guarding = false
 		knock_vel = knock_vel.move_toward(Vector3.ZERO, 14.0 * dt)
-		move = knock_vel
+		move = Vector3.ZERO # knock_vel is added below
 	elif dodge_t > 0.0:
 		guarding = false
 		move = _steer_around_walls(space, dodge_dir) * 11.5
@@ -579,11 +586,14 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 			var has_los = game.has_line_of_sight(body.position + Vector3.UP * 1.0, game.hero.position + Vector3.UP * 1.0)
 			if flat_dist < 2.55 and has_los:
 				_start_melee(diff)
-			elif flat_dist >= 3.2 and flat_dist < 8.5 and chakra >= 30.0 and has_los and randf() < [0.12, 0.28, 0.45][diff]:
+			elif ranged_decision_cd <= 0 and flat_dist >= 3.2 and flat_dist < 8.5 and chakra >= 30.0 and has_los and randf() < [0.12, 0.28, 0.45][diff]:
+				chidori_dir = dir_to
 				_start_chidori()
-			elif flat_dist >= 5.5 and flat_dist < 16.0 and chakra >= 10.0 and has_los and randf() < [0.14, 0.26, 0.38][diff]:
+			elif ranged_decision_cd <= 0 and flat_dist >= 5.5 and flat_dist < 16.0 and chakra >= 10.0 and has_los and randf() < [0.14, 0.26, 0.38][diff]:
 				_start_throw()
 			else:
+				if ranged_decision_cd <= 0:
+					ranged_decision_cd = 0.45
 				var chase_spd = [5.2, 6.2, 7.2][diff]
 				move = _steer_around_walls(space, dir_to) * chase_spd
 		else:
@@ -650,8 +660,8 @@ func _start_chidori():
 	atk_move = "chidori"
 	atk_is_throw = false
 	atk_heavy = true
-	atk_dur = 0.72
-	atk_hit_at = 0.44
+	atk_dur = 1.06
+	atk_hit_at = 0.56
 	atk_timer = atk_dur
 	atk_hit_done = false
 	atk_dmg = 24
@@ -686,6 +696,8 @@ func _animate(speed: float, dt: float):
 	elif speed > 0.18: id = "walk"
 
 	animator.speed_scale = 1.0
+	if atk_timer > 0 and id == atk_move:
+		animator.speed_scale = SASUKE_CLIPS[id] / (24.0 * atk_dur)
 	if id in ["walk", "run"]:
 		var stride = (10.8 if id == "run" else 5.5) * 0.31
 		animator.speed_scale = clampf(speed * SASUKE_CLIPS[id] / (24.0 * stride), 0.25, 2.0)

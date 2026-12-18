@@ -1,6 +1,6 @@
 # Naruto Storm · Mundo abierto en Godot 4
 
-**[Jugar la Beta 05](https://thewason3.github.io/naruto-storm-open-world/) · [Código de desarrollo](https://github.com/thewason3/naruto-storm-open-world/tree/konoha-beta-1) · [Descargar proyecto ZIP](https://github.com/thewason3/naruto-storm-open-world/archive/refs/heads/konoha-beta-1.zip) · [Controles](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/CONTROLES.md)**
+**[Jugar la Beta 06.1](https://thewason3.github.io/naruto-storm-open-world/?v=061) · [Código de desarrollo](https://github.com/thewason3/naruto-storm-open-world/tree/konoha-beta-1) · [Descargar proyecto ZIP](https://github.com/thewason3/naruto-storm-open-world/archive/refs/heads/konoha-beta-1.zip) · [Controles](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/CONTROLES.md)**
 
 Juego 3D para un jugador, pensado para explorar Konoha, grabar videos y crear retos personalizados en PC. La referencia de combate es la agilidad de Ultimate Ninja Storm. La versión web sirve para probar cada entrega.
 
@@ -11,7 +11,7 @@ Juego 3D para un jugador, pensado para explorar Konoha, grabar videos y crear re
 ## Probar el juego en dos minutos
 
 1. Haz clic en la ventana del juego. Muévete con **WASD**, gira con **Q / E** o el ratón y ajusta el zoom con la rueda.
-2. Pulsa **F** junto a Kakashi, cruza los tres aros y enfrenta a Sasuke. Selecciona objetivo con **Tab** o haciendo clic sobre el rival (con **Alt / Esc** liberas el cursor para hacer clic en enemigos o en los botones de poderes). Usa **1–6** junto a **WASD** (**1 / Clic Izq.** Combo, **2** Lanzar/Aéreo, **3** Rasengan, **4** Kunai/Shuriken, **5** Impulso Chakra, **6** Sustitución con tronco), **Clic Der.** para bloquear, **X** esquivar y **C** cargar chakra (los atajos clásicos **J / K / L / I / U / V / Z** también siguen activos).
+2. Pulsa **F** junto a Kakashi, cruza los tres aros y enfrenta a Sasuke. Selecciona objetivo con **Tab** o haciendo clic sobre el rival (**Esc** libera el objetivo). Usa **1–6** junto a **WASD** (**1 / Clic Izq.** Combo, **2** Lanzar/Aéreo, **3** Rasengan, **4** Kunai/Shuriken, **5** Impulso Chakra, **6** Sustitución con tronco), **Clic Der.** para bloquear, **X** esquivar y **C** cargar chakra (los atajos clásicos **J / K / L / I / U / V / Z** también siguen activos).
 3. Cambia la dificultad de la IA con **F1 / F2 / F3** (o clic en el HUD) y alterna combate **1v1 / 1v3** con **G**.
 4. Mantén **Shift + W** contra la pared lateral de una entrada para subir al tejado. Pulsa **Espacio** dos veces para saltar y dar una voltereta. **M** abre el mapa, **N** adelanta medio ciclo de luz, **H** oculta la interfaz para grabar y **R** reinicia el reto.
 
@@ -92,14 +92,14 @@ Utilizar el GLB actual como referencia para remodelar la aldea progresivamente.
 
 | Sistema | Funcionamiento previsto | Estado |
 | --- | --- | --- |
-| Chakra | Consumo, recuperación y agotamiento | 🟡 Hay costes, recarga con C y límites por energía disponible. Falta definir el estado de agotamiento. |
+| Chakra | Consumo, recuperación y agotamiento | ✅ Al llegar a cero se bloquean el impulso y los proyectiles hasta recuperar 15 puntos. Mantén C para recargar. |
 | Taijutsu | Combate físico y combos | ✅ Combos terrestres, aéreos, lanzamiento, persecución aérea, derribo y recuperación implementados en la fase 3. |
 | Ninjutsu | Técnicas especiales con coste de chakra | 🟡 Rasengan disponible con impacto sincronizado y partículas. Faltan las demás técnicas y sus condiciones. |
 | Genjutsu | Ilusiones y alteraciones temporales | ⬜ Pendiente |
 | Sustitución | Usos limitados y recuperación | ✅ 4 troncos recargables con Kawarimi implementados en la fase 3 (**Z**). |
 | Afinidades elementales | Ventajas y desventajas entre elementos | ⬜ Pendiente |
 | Transformaciones | Poder temporal con condiciones y límites | ⬜ Pendiente |
-| Sellos manuales | Animaciones y tiempos de ejecución | ⬜ Pendiente |
+| Sellos manuales | Animaciones y tiempos de ejecución | 🟡 La recarga empieza tras 0,42 s de sellos. Quedan las secuencias específicas de cada técnica. |
 
 #### Primeras habilidades de Naruto
 
@@ -211,7 +211,7 @@ Estos retos sirven para orientar el diseño del modo creador. Siguen pendientes 
 | Beta 03 | Movimiento, físicas y cámara | ✅ Entregada. La 03.1 añadió ajustes de postura, rostro y zancada. |
 | Beta 04 | Reconstrucción de Konoha | 🟡 Publicada con los pendientes de la fase 2 |
 | Beta 05 | Combate avanzado (Fase 3 · Betas 05.1 a 05.4) | ✅ Entregada y validada con pruebas automáticas y captura visual |
-| Beta 06 | Jutsus y transformaciones | 🟡 Próxima entrega (Fase 4). Partir de la Beta 05. |
+| Beta 06 | Jutsus y transformaciones | 🟡 Beta 06.1 entregada. Faltan clones, nuevas técnicas y transformaciones. |
 | Beta 07 | Personajes e inteligencia artificial | ⬜ Pendiente |
 | Beta 08 | Misiones y progresión | ⬜ Pendiente |
 | Beta 09 | Expansión del mundo | ⬜ Pendiente |
@@ -232,12 +232,14 @@ El orden original priorizó el control de Naruto en la Beta 03, la reconstrucci�
 
 ## Primera tarea recomendada para el siguiente agente
 
-**Beta 06.1 · Fase 4: Jutsus y reglas del universo.** Con la fase 3 completada y estable:
+**Beta 06.2 · Fase 4 — continuar con los clones de sombra.**
 
-1. Definir el estado de agotamiento de chakra (cuando llega a 0) y añadir sellos manuales con tiempos de ejecución.
+La Beta 06.1 parte de la 05.7. Corrige el clic de ataque y permite iniciar el duelo golpeando a Sasuke durante el recorrido. El Rasengan consume 35 de chakra y hace 38 de daño directo. Se probó a 1,6, 9 y 17,5 m en terreno despejado. El HUD distingue daño, guardia, recuperación y sustitución. Genin es la dificultad inicial y reduce un 40 % el daño recibido antes del redondeo. El Chidori mantiene su dirección inicial y deja una ventana para contraatacar. Se regeneraron ambos GLB animados en Blender.
+
+1. ✅ Agotamiento y sellos de recarga implementados y probados en 06.1.
 2. Implementar los **Clones de Sombra (Kage Bunshin)** de Naruto con IA aliada que ataque y distraiga enemigos, reutilizando `runner.glb`.
 3. Añadir **Rasengan Gigante** y **Rasenshuriken** con costes, enfriamientos y efectos visuales propios, más el primer estado de transformación (**Modo Sabio** o manto de **Kurama**).
-4. Ampliar `tools/check_combat.gd` (o añadir `tools/check_jutsus.gd`) para validar agotamiento de chakra, clones aliados y transformaciones.
+4. Ampliar `tools/check_combat.gd` (o añadir `tools/check_jutsus.gd`) para validar clones aliados y transformaciones. Conservar las pruebas de agotamiento y sellos.
 
 ## Continuar desde el repositorio
 

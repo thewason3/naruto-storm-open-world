@@ -76,7 +76,7 @@ func _draw():
 	word("NARUTO", 112, 44, 141, 17, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	word("KONOHA", 268, 43, 76, 12, MUTED)
 	bar(104, 51, g.hp, Color("b43132"), "VIDA", 244, 19)
-	bar(104, 74, g.chakra, Color("1379b2"), "CHAKRA", 244, 19)
+	bar(104, 74, g.chakra, Color("1379b2"), "AGOTADO · C" if g.exhausted else ("SELLOS" if g.seal_time > 0 and g.seal_time < g.SEAL_DURATION else "CHAKRA"), 244, 19)
 	var g_col = Color("ff4747") if g.guard_broken > 0.0 else (Color("ffca59") if g.guard_hp < 35.0 else Color("2db5d8"))
 	bar(104, 97, g.guard_hp, g_col, "ROTA" if g.guard_broken > 0.0 else "DEFENSA", 244, 15)
 	word("TRONCOS", 104, 130, 74, 11, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
@@ -125,6 +125,14 @@ func _draw():
 			else: area = "Mercado central"
 		plate(468, 54, 344, 28)
 		word(area + "   ·   M Mapa   N Luz", 470, 73, 340, 13, GOLD)
+
+	var rival = g.locked_enemy
+	if rival != null and rival.atk_move == "chidori" and rival.atk_timer > 0 and not rival.atk_hit_done:
+		plate(456, 108, 368, 28)
+		word("Chidori · Esquiva de lado con X", 456, 127, 368, 14, GOLD)
+	elif g.feedback_t > 0:
+		plate(456, 108, 368, 28)
+		word(g.feedback, 456, 127, 368, 14, GOLD)
 
 	# Right mission & clickable AI difficulty / 1v1-1v3 plate
 	plate(912, 20, 344, 144)

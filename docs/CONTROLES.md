@@ -1,6 +1,6 @@
-# Beta 05.5 · Controles de PC (Estilo RPG + Storm)
+# Beta 06.1 · Controles de PC (Estilo RPG + Storm)
 
-Haz clic dentro del juego para capturar la cámara con mira central. Pulsa **Alt** o **Esc** en cualquier momento para mostrar el cursor libre: con el cursor libre puedes **hacer clic directamente en un enemigo para seleccionarlo** (estilo WoW / Albion), **hacer clic en cualquier icono de poder en la barra inferior** y arrastrar con **Clic derecho** para girar la cámara.
+Haz clic en un rival para fijarlo. A corta distancia el mismo clic inicia el combo. También puedes atacar con clic izquierdo fuera de la interfaz. Mantén el botón derecho para girar la cámara y bloquear durante el duelo.
 
 ## Movimiento y Exploración
 
@@ -9,7 +9,7 @@ Haz clic dentro del juego para capturar la cámara con mira central. Pulsa **Alt
 | W A S D | Moverse con relación a la cámara |
 | Q / E | Girar la cámara hacia la izquierda / derecha |
 | Ratón / Rueda | Cámara orbital y ajuste de distancia (zoom) |
-| Alt / Esc | Alternar cursor libre (para hacer clic en enemigos o botones de poderes) |
+| Esc | Soltar el objetivo |
 | F | Hablar con Kakashi para comenzar la misión |
 | Shift | Mantener para correr |
 | Shift + W | Correr contra una pared o un tronco para subir con chakra |
@@ -25,15 +25,15 @@ Haz clic dentro del juego para capturar la cámara con mira central. Pulsa **Alt
 |---|---|
 | **1** / **Clic Izq.** / `J` | Combo terrestre (3 golpes con derribo) o combo aéreo (3 golpes en el aire) |
 | **2** / `L` | Lanzar al enemigo al aire (en el suelo) o persecución aérea (cuando está en el aire) |
-| **3** / `K` | Rasengan — consume 35 de chakra, alto daño y derribo |
+| **3** / `K` | Rasengan — consume 35 de chakra, 38 de daño directo y alcance de aproximación de hasta 18 m con camino libre |
 | **4** / `I` | Lanzar kunai / shuriken (5 CH) — apunta al rival seleccionado o a la mira central |
 | **5** / `U` | Impulso Chakra hacia el objetivo (Chakra Dash, 12 CH; cancela combos) |
 | **6** / `Z` | Sustitución con tronco (Kawarimi) — hasta 4 cargas recargables; aparece detrás del atacante |
 | **Clic Der.** / `V` | Mantener para bloquear (absorbe daño hasta ruptura de defensa) |
 | **X** | Esquiva direccional — consume 15 de chakra |
-| **C** | Mantener para cargar chakra |
+| **C** | Mantener para completar 0,42 s de sellos y cargar chakra. Al agotarte recupera 15 puntos para salir del agotamiento |
 | **Tab** / **Clic en rival** / **Clic medio** | Seleccionar, cambiar o liberar enemigo objetivo (marco de objetivo arriba) |
-| **F1 / F2 / F3** (o clic en el HUD) | Dificultad de la IA: Genin (fácil), Chunin (normal), Jonin (difícil) |
+| **F1 / F2 / F3** (o clic en el HUD) | Dificultad de la IA: Genin (inicial, fácil), Chunin (normal), Jonin (difícil) |
 | **G** (o clic en el HUD) | Alternar duelo 1v1 contra Sasuke o combate múltiple 1v3 |
 
 ## Explorar Konoha

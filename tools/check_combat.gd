@@ -41,12 +41,18 @@ func run_tests():
 	sasuke.subs = 0
 	sasuke.guarding = false
 	sasuke.ai_cd = 99.0
+	sasuke.ai_react_cd = 99.0
 
 	# 3. Synchronized hit timing (Beta 05.1): NO instant damage on keypress, exact 12 dmg once at impact frame
 	g.hero.position = sasuke.body.position + Vector3(0, 0, 1.8)
 	g.face(g.hero, sasuke.body.position - g.hero.position)
 	var hp_before = sasuke.hp
-	g.strike(false)
+	var click = InputEventMouseButton.new()
+	click.pressed = true
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.position = Vector2(12, 12)
+	g._input(click)
+	expect(g.attack > 0, "Left click starts combo outside the HUD")
 	expect(sasuke.hp == hp_before, "No instant damage on keypress (before impact frame)")
 	await step_frames(14)
 	expect(sasuke.hp == hp_before - 12, "Normal strike deals exact 12 damage once at impact frame (got %d)" % (hp_before - sasuke.hp))
@@ -156,7 +162,7 @@ func run_tests():
 	sasuke.guarding = false
 	g.attack = 0.0
 	g.chakra = 100.0
-	g.strike(true) # Rasengan (34 dmg)
+	g.strike(true) # Rasengan (38 dmg)
 	await step_frames(26)
 	expect(g.phase == g.Phase.WON and g.locked_enemy == null, "Defeating Sasuke transitions to WON and releases lock-on")
 
@@ -170,6 +176,33 @@ func run_tests():
 
 	g.reset()
 	expect(g.phase == g.Phase.BRIEF and g.hp == 100 and g.chakra == 100.0 and g.subs == 4 and g.locked_enemy == null and g.atk_hit_done, "Reset restores BRIEF, full stats, and clears lock-on/pending attacks")
+
+	# Attack during the gate run, with no AI movement until first contact.
+	for distance in [1.6, 9.0, 17.5]:
+		g.reset()
+		g.phase = g.Phase.RUN
+		g.hero.position = g.arena + Vector3(distance, 0, 0)
+		sasuke.body.position = g.arena
+		g.chakra = 35
+		g.strike(true)
+		await step_frames(10)
+		expect(sasuke.hp == 100 and g.chakra == 0 and g.exhausted, "Windup and single chakra cost at %s m" % distance)
+		await step_frames(58)
+		expect(g.phase == g.Phase.FIGHT and sasuke.hp == 62, "Rasengan connects once at %s m (HP %d)" % [distance, sasuke.hp])
+	g.reset()
+	g.chakra = 0
+	g.hud_charge_t = 1.5
+	await step_frames(15)
+	expect(g.exhausted and g.chakra == 0, "Hand signs precede chakra gain")
+	g.hud_charge_t = 0
+	await step_frames(2)
+	expect(g.seal_time == 0, "Interrupted seals reset")
+	g.hud_charge_t = 1.5
+	await step_frames(62)
+	expect(not g.exhausted and g.chakra >= 15, "Charging clears exhaustion")
+	g.hero_receive_hit(sasuke, 20, Vector3.BACK, 1.0, false)
+	g.hero_receive_hit(sasuke, 20, Vector3.BACK, 1.0, false)
+	expect(g.hp == 88, "Genin scales damage and protects against overlapping impacts")
 
 	print("COMBAT_TEST_FAILURES ", failures)
 	quit(1 if failures else 0)

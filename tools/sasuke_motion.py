@@ -108,16 +108,17 @@ def land(t):
          ((9 + 34 * a, 12 + 64 * a), (6 + 33 * a, 11 + 60 * a)))
 
 def sasuke_hit(t, i):
-    a = sin(pi * t) ** 2
+    a = sin(pi * t) ** 6
+    load = max(0, sin(2*pi*t))
     if i == 0:
         # Crisp left strike
-        pose(10 + 14 * a, -36 * a, .18, (22 + 78 * a, 65 - 60 * a, 20 - 14 * a), (-14, 78, 18), ((24, 34), (8, 28)))
+        pose(10 + 14 * a, 16*load -36 * a, .18, (22 + 78 * a, 65 - 60 * a, 20 - 14 * a), (-14, 78, 18), ((24, 34), (8, 28)))
     elif i == 1:
         # Sharp right cross/slash
-        pose(12 + 16 * a, 42 * a, .18, (-18, 82, 22), (24 + 82 * a, 70 - 66 * a, 24 - 16 * a), ((12, 30), (26, 36)))
+        pose(12 + 16 * a, 42 * a - 18*load, .18, (-18, 82, 22), (24 + 82 * a, 70 - 66 * a, 24 - 16 * a), ((12, 30), (26, 36)))
     else:
         # Lion's Barrage high snap kick
-        pose(8 - 34 * a, -38 * a, .15, (10, 88, 24), (-40, 32, 28), ((18, 32), (10 + 108 * a, 28 - 22 * a)))
+        pose(8 - 34 * a, -38 * a, .15, (10, 88, 24), (-40, 32, 28), ((18, 32), (10 + 99 * sin(pi*t)**2, 28 + 72*sin(pi*t)**2 - 94*a)))
 
 def chidori(t):
     # Low crouch into explosive right-hand Chidori thrust
