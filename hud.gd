@@ -75,7 +75,7 @@ func _draw():
 	plate(42, 23, 320, 118, Color("181d29"), Color("53412d"))
 	word("NARUTO", 112, 44, 141, 17, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	word("KONOHA", 268, 43, 76, 12, MUTED)
-	bar(104, 51, g.hp, Color("b43132"), "VIDA", 244, 19)
+	bar(104, 51, g.hp, Color("b43132"), "VIDA", 244, 19,g.MAX_HP)
 	bar(104, 74, g.chakra, Color("1379b2"), "AGOTADO · C" if g.exhausted else ("SELLOS" if g.seal_time > 0 and g.seal_time < g.SEAL_DURATION else "CHAKRA"), 244, 19)
 	var g_col = Color("ff4747") if g.guard_broken > 0.0 else (Color("ffca59") if g.guard_hp < 35.0 else Color("2db5d8"))
 	bar(104, 97, g.guard_hp, g_col, "ROTA" if g.guard_broken > 0.0 else "DEFENSA", 244, 15)
@@ -127,7 +127,11 @@ func _draw():
 		word(area + "   ·   M Mapa   N Luz", 470, 73, 340, 13, GOLD)
 
 	var rival = g.locked_enemy
-	if rival != null and rival.atk_move == "chidori" and rival.atk_timer > 0 and not rival.atk_hit_done:
+	if rival != null and rival.atk_move == "charge" and rival.atk_timer > 0 and not rival.atk_hit_done:
+		plate(456,108,368,32,Color("481921"),Color("ffab54"))
+		word("Katon · Muévete de lado o interrumpe",456,128,368,14,GOLD)
+		draw_rect(Rect2(460,135,360*(rival.atk_dur-rival.atk_timer)/rival.atk_hit_at,3),Color("ff9e49"))
+	elif rival != null and rival.atk_move == "chidori" and rival.atk_timer > 0 and not rival.atk_hit_done:
 		plate(456, 108, 368, 28)
 		word("Chidori · Esquiva de lado con X", 456, 127, 368, 14, GOLD)
 	elif g.feedback_t > 0:
@@ -137,7 +141,7 @@ func _draw():
 	# Right mission & clickable AI difficulty / 1v1-1v3 plate
 	plate(912, 20, 344, 144)
 	plate(916, 24, 336, 136, Color("181d29"), Color("53412d"))
-	word("RANGO D", 930, 45, 84, 13, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
+	word("PRÁCTICA" if g.training else "RANGO D", 930, 45, 84, 13, GOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	word("IA: %s · %s" % [DIFF_NAMES[g.ai_difficulty], "1v3" if g.multi_enemy else "1v1"], 1018, 45, 220, 13, Color("88dfff"), HORIZONTAL_ALIGNMENT_RIGHT)
 	draw_line(Vector2(930, 54), Vector2(1240, 54), BRONZE, 1)
 	var lines = g.objective.split("\n")
@@ -158,6 +162,41 @@ func _draw():
 	plate(rm.position.x, rm.position.y, rm.size.x, rm.size.y, Color("3b1e24") if g.multi_enemy else Color("111520"), GOLD if g.multi_enemy else BRONZE, 4)
 	word("1v3 [G]" if g.multi_enemy else "1v1 [G]", rm.position.x, rm.position.y + 15, rm.size.x, 11, GOLD if g.multi_enemy else IVORY)
 	click_zones.append({"rect": rm, "action": func(): g.toggle_multi_enemy()})
+
+	if g.phase != g.Phase.FIGHT:
+		plate(482,539,316,39,Color("152638"),GOLD)
+		word("B    ·    Practicar contra Sasuke",482,564,316,16,GOLD)
+		click_zones.append({"rect":Rect2(482,539,316,39),"action":func(): g.practice()})
+	else:
+		for i in g.JUTSUS.size():
+			var slot = i
+			var skill = g.JUTSUS[i]
+			var left = 306 + 224*i
+			var wait = g.cooldowns[i]
+			var ready = wait <= 0 and g.chakra >= skill.cost
+			var tint = GOLD if ready else MUTED
+			plate(left,533,218,51,Color("151e2d"),GOLD if ready else BRONZE)
+			plate(left+7,543,29,30,INK,tint)
+			word(str(7+i),left+7,564,29,16,tint)
+			var emblem = Vector2(left+60,558)
+			if i == 0:
+				for n in [-1,1,0]:
+					var c = emblem + Vector2(n*10,abs(n)*5)
+					var color = Color("ffaf50") if n == 0 else Color("91bdde")
+					draw_circle(c-Vector2(0,7),4,color)
+					draw_arc(c+Vector2(0,7),7,PI,TAU,12,color,4)
+			else:
+				if i == 2:
+					for j in 4:
+						var d = Vector2.RIGHT.rotated(j*PI/2+g.clock)
+						draw_colored_polygon(PackedVector2Array([emblem+d*20,emblem+d.orthogonal()*6,emblem-d.orthogonal()*6]),Color("93f7ff"))
+				var icon_size = 35 if i == 1 else 20
+				draw_texture_rect(icons.rasengan,Rect2(emblem-Vector2.ONE*icon_size/2,Vector2.ONE*icon_size),false)
+			word(skill.title,left+80,553,135,13,tint)
+			var status = "%.1f s" % wait if wait > 0 else "%d CH" % skill.cost
+			word(status,left+80,573,135,12,Color("8ce8ff") if ready else MUTED)
+			if wait > 0: draw_rect(Rect2(left+4,579,210*(1-wait/skill.wait),2),Color("64cef7"))
+			click_zones.append({"rect":Rect2(left,533,218,51),"action":func(): g.cast_jutsu(slot)})
 
 	# Bottom compact RPG skill bar (10 clickable skills with 1-6 near WASD)
 	var bar_w = 780

@@ -33,8 +33,9 @@ var objective = ""
 var target = Label3D.new()
 var gates = []
 var stage = 0
-var hp = 100
-var enemy = 100
+const MAX_HP = 300
+var hp = MAX_HP
+var enemy = 360
 var chakra = 100.0
 var exhausted := false
 var seal_time := 0.0
@@ -311,7 +312,103 @@ func pulse(pos, color, size):
 	tween.tween_property(ring, "scale", Vector3.ONE, 0.26)
 	tween.tween_callback(ring.queue_free)
 
+const JUTSUS = [
+	{"title":"Clones de sombra","cost":30,"wait":10.0},
+	{"title":"Rasengan gigante","cost":55,"wait":7.0},
+	{"title":"Rasenshuriken","cost":45,"wait":6.0},
+]
+var cooldowns = [0.0,0.0,0.0]
+var clones := []
+var giant := false
+var wind_cast := false
+var parry_time := 0.0
+var parry_cd := 0.0
+var training := false
+
+func practice():
+	if phase == Phase.FIGHT: return
+	reset()
+	training = true
+	phase = Phase.FIGHT
+	locked_enemy = enemies[0]
+	hero.position = ground(arena.x + 9, arena.z)
+	camera_y = hero.position.y
+	yaw = PI/2
+	face(hero,arena-hero.position)
+	sfx.play_sfx("lock",1.0)
+
+func clear_clones():
+	for clone in clones: clone.queue_free()
+	clones.clear()
+
+func clone_target(body):
+	for clone in clones:
+		if clone.life > 0 and body.position.distance_to(clone.position) < 2.5 and has_line_of_sight(body.position+Vector3.UP,clone.position+Vector3.UP):
+			return clone
+	return hero
+
+func cast_jutsu(slot):
+	var skill = JUTSUS[slot]
+	feedback_t = 1.1
+	if phase != Phase.FIGHT:
+		feedback = "Pulsa B para practicar contra Sasuke"
+		return
+	if cooldowns[slot] > 0:
+		feedback = "%s · %.1f s" % [skill.title,cooldowns[slot]]
+		return
+	if chakra < skill.cost:
+		feedback = "Mantén C · necesitas %d de chakra" % skill.cost
+		return
+	if attack > 0 or hurt > 0 or dodge > 0.55 or chakra_dash_t > 0 or air_chase_t > 0 or knockdown_t > 0 or getup_t > 0 or guard_broken > 0:
+		feedback = "Espera a recuperar la postura"
+		return
+	var target_e = _preferred_target()
+	if target_e == null: return
+	if slot == 1:
+		strike(true)
+		if attack <= 0: return
+		giant = true
+		chakra -= skill.cost - 35
+		atk_dmg = 62
+		atk_reach = 3.4
+		atk_knock = 15.0
+		atk_launch = 6.0
+	else:
+		queued_action = ""
+		face(hero,target_e.body.position-hero.position)
+		chakra -= skill.cost
+		atk_special = false
+		atk_is_throw = slot == 2
+		atk_hit_done = false
+		wind_cast = slot == 2
+		move_name = "throw" if wind_cast else "charge"
+		atk_dur = 0.90 if wind_cast else 0.65
+		atk_hit_at = 0.54 if wind_cast else 0.46
+		attack = atk_dur
+		if wind_cast:
+			arms.hold(hero,vfx,true)
+			vfx.wind_blade(arms.held)
+		sfx.play_sfx("charge",1.2)
+	cooldowns[slot] = skill.wait
+	feedback = skill.title
+
+func summon():
+	for side in [-1,1]:
+		var pos = hero.position + hero.basis.x * 1.25 * side
+		if not has_line_of_sight(hero.position+Vector3.UP,pos+Vector3.UP): pos = hero.position
+		var clone = preload("res://shadow_clone.gd").new()
+		clone.spawn(self,side,pos)
+		clones.append(clone)
+	sfx.play_sfx("sub",1.0)
+
 func reset():
+	clear_clones()
+	training = false
+	giant = false
+	wind_cast = false
+	parry_time = 0
+	parry_cd = 0
+	cooldowns.fill(0.0)
 	exhausted = false
 	seal_time = 0.0
 	feedback_t = 0.0
@@ -333,7 +430,7 @@ func reset():
 	hero.rotation = Vector3(0, PI, 0)
 	phase = Phase.BRIEF
 	stage = 0
-	hp = 100
+	hp = MAX_HP
 	chakra = 100.0
 	guard_hp = 100.0
 	guard_broken = 0.0
@@ -458,6 +555,7 @@ func trigger_skill_slot(slot_idx: int):
 		7: _do_evade()
 		8: hud_charge_t = 1.0
 		9: toggle_lock_on()
+		10,11,12: cast_jutsu(slot_idx-10)
 
 func set_difficulty(diff: int):
 	ai_difficulty = clampi(diff, 0, 2)
@@ -505,6 +603,10 @@ func _input(event):
 			hud.visible = !hud.visible
 			target.visible = hud.visible
 		KEY_R: reset()
+		KEY_B: practice()
+		KEY_7: cast_jutsu(0)
+		KEY_8: cast_jutsu(1)
+		KEY_9: cast_jutsu(2)
 		KEY_F1: set_difficulty(EnemyFighter.Diff.GENIN)
 		KEY_F2: set_difficulty(EnemyFighter.Diff.CHUNIN)
 		KEY_F3: set_difficulty(EnemyFighter.Diff.JONIN)
@@ -546,6 +648,11 @@ func _do_evade():
 	if dodge > 0.0 or chakra < 15.0 or phase == Phase.LOST or guard_broken > 0.0:
 		return
 	chakra -= 15.0
+	if attack > 0:
+		attack = 0.0
+		atk_hit_done = true
+		arms.discard()
+		queued_action = ""
 	dodge = 0.8
 	knockdown_t = 0.0
 	getup_t = 0.0
@@ -630,6 +737,7 @@ func do_kunai_throw() -> bool:
 	atk_hit_done = false
 	atk_is_throw = true
 	atk_special = false
+	wind_cast = false
 	move_name = "throw"
 	var t_aim = _preferred_target()
 	if t_aim != null and hero.position.distance_to(t_aim.body.position) < 34.0:
@@ -730,6 +838,7 @@ func strike(special):
 			if delta.length() > 0.05:
 				rasengan_dir = delta.normalized()
 				face(hero, rasengan_dir)
+		giant = false
 		move_name = "rasengan"
 		atk_hit_at = 0.36 + travel / 26.0
 		atk_dur = atk_hit_at + 0.26
@@ -784,6 +893,9 @@ func strike(special):
 
 func _resolve_hero_attack():
 	atk_hit_done = true
+	if move_name == "charge":
+		summon()
+		return
 	if atk_is_throw:
 		var weapon = arms.release(animator)
 		var origin = weapon.global_position
@@ -791,6 +903,10 @@ func _resolve_hero_attack():
 		var aim = hero.basis.z
 		if t_aim != null and hero.position.distance_to(t_aim.body.position) < 34.0:
 			aim = ((t_aim.body.position + Vector3.UP * 1.05) - origin).normalized()
+		if wind_cast:
+			vfx.launch(weapon,aim,hero,44,true,"wind")
+			sfx.play_sfx("rasengan",1.25)
+			return
 		vfx.launch(weapon, aim, hero, 8, kunai_toggle)
 		sfx.play_sfx("kunai", 1.05)
 		kunai_toggle = !kunai_toggle
@@ -828,6 +944,7 @@ func _resolve_hero_attack():
 		var before = e.hp
 		var res = e.receive_hit(self, atk_dmg, dir, atk_knock, atk_launch, atk_heavy, not atk_special)
 		var label = {"blocked":"Bloqueo", "guard_break":"Guardia rota", "sub":"Sustitución", "invuln":"Recuperación"}.get(res, "Rasengan" if atk_special else "Golpe")
+		if giant and atk_special and res == "hit": label = "Rasengan gigante"
 		feedback = "%s · %s · −%d PV" % [e.id_name, label, before - e.hp]
 		feedback_t = 0.85
 		if res == "hit":
@@ -845,14 +962,15 @@ func _resolve_hero_attack():
 
 func _check_victory():
 	if phase == Phase.FIGHT and alive_enemies().is_empty():
+		clear_clones()
 		phase = Phase.WON
 		locked_enemy = null
 		if lock_ring: lock_ring.hide()
-		if best == 0.0 or elapsed < best:
+		if not training and (best == 0.0 or elapsed < best):
 			best = elapsed
 
 func hero_receive_hit(attacker, dmg: int, knock_dir: Vector3, knock_force: float, is_heavy: bool):
-	if phase == Phase.LOST or sub_invuln > 0.0 or dodge > 0.49 or getup_t > 0.0:
+	if phase in [Phase.LOST,Phase.WON] or sub_invuln > 0.0 or dodge > 0.49 or getup_t > 0.0:
 		return
 	if knockdown_t > 0.0 or hurt > 0.0:
 		return
@@ -861,6 +979,18 @@ func hero_receive_hit(attacker, dmg: int, knock_dir: Vector3, knock_force: float
 	last_attacker = attacker
 	# Guard block check
 	if guarding and guard_broken <= 0.0 and knockdown_t <= 0.0:
+		if parry_time > 0:
+			parry_time = 0.0
+			chakra = minf(100,chakra+12)
+			if attacker != null:
+				attacker.guard_broken = 0.88
+				attacker.atk_timer = 0
+				attacker.ai_guard_t = 0
+			feedback = "Bloqueo perfecto · +12 de chakra"
+			feedback_t = 1.0
+			vfx.spawn_burst(hero.position+Vector3.UP,GOLD,14,5.0)
+			sfx.play_sfx("guard",1.4)
+			return
 		var chip = int(round(dmg * 0.2))
 		var gd_dmg = float(dmg) * (1.75 if is_heavy else 1.1)
 		guard_hp = maxf(0.0, guard_hp - gd_dmg)
@@ -893,6 +1023,7 @@ func hero_receive_hit(attacker, dmg: int, knock_dir: Vector3, knock_force: float
 	else:
 		sfx.play_sfx("hit_light", 0.88)
 	if hp <= 0:
+		clear_clones()
 		phase = Phase.LOST
 		locked_enemy = null
 		if lock_ring: lock_ring.hide()
@@ -901,9 +1032,16 @@ func _on_projectile_hit(pr: Dictionary, pos: Vector3) -> bool:
 	if pr.owner == hero:
 		if phase != Phase.FIGHT: return false
 		for e in alive_enemies():
-			if pos.distance_to(e.body.position + Vector3.UP * 1.0) < 0.88:
+			if pos.distance_to(e.body.position + Vector3.UP * 1.0) < (1.22 if pr.kind == "wind" else 0.88) and has_line_of_sight(pos,e.body.position+Vector3.UP):
 				var d = Vector3(pr.vel.x, 0, pr.vel.z).normalized()
-				var res = e.receive_hit(self, pr.dmg, d, 2.6, 0.0, false, false)
+				var wind = pr.kind == "wind"
+				var before = e.hp
+				var res = e.receive_hit(self, pr.dmg, d, 9.0 if wind else 2.6, 0.0, wind, false)
+				if wind:
+					vfx.spawn_burst(pos,Color("bafcff"),25,9.0)
+					pulse(pos,BLUE,2.7)
+					feedback = "Rasenshuriken · −%d PV" % (before-e.hp)
+					feedback_t = 1.0
 				if res == "hit":
 					vfx.spawn_burst(pos, GOLD, 6, 4.5, 0.5, 1.2)
 					sfx.play_sfx("hit_light", 1.2)
@@ -911,9 +1049,15 @@ func _on_projectile_hit(pr: Dictionary, pos: Vector3) -> bool:
 				_check_victory()
 				return true
 	else:
-		if pos.distance_to(hero.position + Vector3.UP * 1.0) < 0.88:
+		for clone in clones:
+			if clone.life > 0 and pos.distance_to(clone.position+Vector3.UP) < 0.82:
+				clone.life = 0
+				return true
+		if pos.distance_to(hero.position + Vector3.UP * 1.0) < (1.18 if pr.kind == "fire" else 0.88):
 			var d = Vector3(pr.vel.x, 0, pr.vel.z).normalized()
-			hero_receive_hit(null, pr.dmg, d, 2.5, false)
+			if pr.kind == "fire":
+				vfx.spawn_burst(pos,Color("ff792b"),20,7.0)
+			hero_receive_hit(null, pr.dmg, d, 6.5 if pr.kind == "fire" else 2.5, pr.kind == "fire")
 			return true
 	return false
 
@@ -928,6 +1072,12 @@ func walk(body, dir, dt):
 	body.move_and_slide()
 
 func duel(dt):
+	for clone in clones.duplicate():
+		clone.step(self,dt)
+		if clone.life <= 0:
+			vfx.spawn_burst(clone.position+Vector3.UP,Color.WHITE,9,3.0)
+			clones.erase(clone)
+			clone.queue_free()
 	var al = alive_enemies()
 	if al.is_empty():
 		_check_victory()
@@ -1005,6 +1155,9 @@ func _physics_process(dt):
 		update_ui()
 		return
 
+	for i in cooldowns.size(): cooldowns[i] = maxf(0,cooldowns[i]-dt)
+	parry_time = maxf(0,parry_time-dt)
+	parry_cd = maxf(0,parry_cd-dt)
 	# Consume buffered Storm combo/jutsu input seamlessly
 	if queued_action != "" and hurt <= 0 and dodge <= 0.55 and chakra_dash_t <= 0 and (attack <= 0.0 or (atk_hit_done and not atk_special and attack <= 0.10)):
 		var act = queued_action
@@ -1030,6 +1183,10 @@ func _physics_process(dt):
 			guard_hp = 60.0
 	else:
 		var want_guard = (Input.is_key_pressed(KEY_V) or (right_dragging and phase == Phase.FIGHT) or hud_guard_t > 0.0) and attack <= 0.0 and dodge <= 0.55 and knockdown_t <= 0.0 and getup_t <= 0.0 and hero.is_on_floor() and phase != Phase.LOST
+		if want_guard and not guarding and parry_cd <= 0:
+			parry_time = 0.18
+			parry_cd = 1.1
+		if not want_guard: parry_time = 0
 		guarding = want_guard
 		if not guarding:
 			guard_hp = minf(100.0, guard_hp + 18.0 * dt)
@@ -1090,6 +1247,8 @@ func _physics_process(dt):
 	elif atk_special and attack > 0.0:
 		motion = Vector3.ZERO
 		speed = 0.0
+	elif attack > 0 and move_name == "charge":
+		speed = 0
 	elif attack > 0.0 and not atk_hit_done and not atk_is_throw:
 		# Storm melee step-in magnetism so combos glue onto the enemy
 		var pt = _preferred_target()
@@ -1194,15 +1353,17 @@ func _physics_process(dt):
 	combat_blend = lerpf(combat_blend, 1.0 if (phase == Phase.FIGHT and locked_enemy != null and locked_enemy.alive) else 0.0, 1.0 - exp(-6.0 * dt))
 	if combat_blend > 0.05 and locked_enemy != null and locked_enemy.alive:
 		var to_lock = locked_enemy.body.position - hero.position
-		var desired_yaw = atan2(-to_lock.x, -to_lock.z)
+		var desired_yaw = atan2(-to_lock.x, -to_lock.z) + 0.52 * (1.0-smoothstep(1.2,6.0,to_lock.length()))
 		if not Input.is_key_pressed(KEY_Q) and not Input.is_key_pressed(KEY_E):
 			yaw = lerp_angle(yaw, desired_yaw, 1.0 - exp(-4.8 * combat_blend * dt))
 
 	camera_y = lerpf(camera_y, hero.position.y, 1.0 - exp(-13 * dt))
 	var focus = Vector3(hero.position.x, camera_y + 1.45, hero.position.z)
 	if combat_blend > 0.01 and locked_enemy != null and locked_enemy.alive:
-		var mid = hero.position.lerp(locked_enemy.body.position, 0.28)
-		focus = focus.lerp(Vector3(mid.x, lerpf(camera_y, locked_enemy.body.position.y, 0.25) + 1.4, mid.z), combat_blend)
+		# Keep the player in frame even at the far end of a ranged duel.
+		var mid = hero.position + ((locked_enemy.body.position-hero.position)*0.28).limit_length(1.15)
+		mid += Vector3.RIGHT.rotated(Vector3.UP,yaw)*0.62
+		focus = focus.lerp(Vector3(mid.x, lerpf(camera_y, locked_enemy.body.position.y, 0.25) + 1.03, mid.z), combat_blend)
 	var eff_zoom = lerpf(zoom, clampf(zoom + 0.65, 4.4, 7.6), combat_blend)
 	var axis = Vector3(0, sin(pitch), cos(pitch)).rotated(Vector3.UP, yaw)
 	var probe = PhysicsShapeQueryParameters3D.new()
@@ -1350,7 +1511,7 @@ func animate_hero(speed, dt):
 	if orb.visible:
 		orb.rotate_z(dt * 22)
 		var p = clampf(attack / maxf(0.1, atk_dur), 0.0, 1.0)
-		orb.scale = Vector3.ONE * (0.25 + smoothstep(0.0, 0.25, 1.0-p))
+		orb.scale = Vector3.ONE * (2.35 if giant else 1.0) * (0.25 + smoothstep(0.0, 0.25, 1.0-p))
 	var clip = "ninja/" + id
 	if animator.assigned_animation != clip:
 		# A timed blend freezes at its first pose while speed_scale is zero.
@@ -1367,7 +1528,7 @@ func animate_hero(speed, dt):
 		if atk_is_throw and not atk_hit_done: arms.follow()
 		else: arms.discard()
 	if orb.visible:
-		orb.position = arms.grip() + Vector3(0,0.06,0.10)
+		orb.position = arms.grip() + Vector3(0,0.06,0.32 if giant else 0.10)
 
 
 var orb = MeshInstance3D.new()

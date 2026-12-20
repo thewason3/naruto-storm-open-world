@@ -1,6 +1,18 @@
-# Beta 06.2 · Controles de PC (Estilo RPG + Storm)
+# Beta 06.3 · Controles de PC (Estilo RPG + Storm)
 
 Haz clic en un rival para fijarlo. A corta distancia el mismo clic inicia el combo. También puedes atacar con clic izquierdo fuera de la interfaz. Mantén el botón derecho para girar la cámara y bloquear durante el duelo.
+
+## Práctica de jutsus
+
+**B** inicia el duelo desde la aldea o lo repite al terminar. **R** regresa al inicio. Puedes probar todos los jutsus sin requisito de rango.
+
+| Tecla | Técnica | Chakra | Recarga | Uso |
+|---|---|---:|---:|---|
+| 7 | Clones de sombra | 30 | 10 s | Dos aliados flanquean, atacan y absorben un golpe cada uno. |
+| 8 | Rasengan gigante | 55 | 7 s | Embestida de hasta 18 m y 62 de daño directo. |
+| 9 | Rasenshuriken | 45 | 6 s | Proyectil de viento con 44 de daño directo. |
+
+Pulsa **V** en los últimos 0,18 s antes de recibir un impacto para bloquear sin perder vida y recuperar 12 de chakra. Si es cuerpo a cuerpo, el atacante queda expuesto. La ventana de bloqueo perfecto tarda 1,1 s en recargarse. Al ver el aviso de **Katon**, desplázate de lado o interrumpe los sellos con un golpe.
 
 ## Movimiento y Exploración
 

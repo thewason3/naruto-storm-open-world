@@ -131,7 +131,7 @@ func weapon(is_shuriken: bool) -> Node3D:
 		root.add_child(blade)
 	return root
 
-func launch(root: Node3D, dir: Vector3, owner_body: Node, dmg: int, is_shuriken: bool):
+func launch(root: Node3D, dir: Vector3, owner_body: Node, dmg: int, is_shuriken: bool, kind := "weapon"):
 	var origin = root.global_position
 	root.reparent(self)
 	var forward = dir.normalized() if not dir.is_zero_approx() else Vector3.FORWARD
@@ -144,14 +144,16 @@ func launch(root: Node3D, dir: Vector3, owner_body: Node, dmg: int, is_shuriken:
 	root.add_child(streak)
 	root.look_at(origin + forward, Vector3.UP)
 	var spd = 27.0 if is_shuriken else 32.0
+	if kind != "weapon": spd = 13.0 if kind == "fire" else 21.0
 	projectiles.append({
 		"node": root,
+		"kind": kind,
 		"origin": origin,
 		"pos": origin,
 		"vel": forward * spd,
 		"owner": owner_body,
 		"dmg": dmg,
-		"life": 1.35,
+		"life": 1.7 if kind != "weapon" else 1.35,
 		"is_shuriken": is_shuriken
 	})
 
@@ -203,6 +205,8 @@ func step(dt: float, world_space: PhysicsDirectSpaceState3D, on_hit: Callable):
 			pr.node.queue_free()
 			continue
 		pr.pos = next_pos
+		if pr.kind == "fire": spawn_burst(pr.pos, Color("ff7e20"),2,1.8,0.8,1.0)
+		if pr.kind == "wind": spawn_burst(pr.pos, Color("83eaff"),1,1.6,0.45,0.2)
 		pr.node.position = pr.pos
 		if pr.is_shuriken:
 			pr.node.rotate_y(dt * 24.0)
@@ -210,3 +214,36 @@ func step(dt: float, world_space: PhysicsDirectSpaceState3D, on_hit: Callable):
 			pr.node.rotate_z(dt * 12.0)
 		keep_pr.append(pr)
 	projectiles = keep_pr
+
+func energy_core(root, radius, color):
+	var core = MeshInstance3D.new()
+	core.mesh = SphereMesh.new()
+	core.mesh.radius = radius
+	core.mesh.height = radius*2
+	core.material_override = _mat(color)
+	root.add_child(core)
+	return core
+
+func wind_blade(root):
+	var star = root.get_child(0)
+	star.scale = Vector3.ONE*4.2
+	star.material_override = _mat(Color("b5faff"),0.86)
+	var core = energy_core(root,0.21,Color.WHITE)
+	var spiral = ShaderMaterial.new()
+	spiral.shader = preload("res://rasengan.gdshader")
+	core.material_override = spiral
+	for radius in [0.38,0.58]:
+		var ring = MeshInstance3D.new()
+		ring.mesh = TorusMesh.new()
+		ring.mesh.outer_radius = radius
+		ring.mesh.inner_radius = radius-0.028
+		ring.material_override = _mat(Color("74faff"),0.65)
+		root.add_child(ring)
+
+func fireball(body,dir):
+	var fire = Node3D.new()
+	add_child(fire)
+	fire.global_position = body.global_position + Vector3.UP*1.3 + dir*0.35
+	energy_core(fire,0.34,Color("fff095"))
+	energy_core(fire,0.49,Color("ff6215")).material_override = _mat(Color("ff6510"),0.63)
+	launch(fire,dir,body,26,false,"fire")

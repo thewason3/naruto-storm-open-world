@@ -175,7 +175,7 @@ func run_tests():
 	expect(g.phase == g.Phase.LOST, "Dropping hero HP to 0 transitions to LOST")
 
 	g.reset()
-	expect(g.phase == g.Phase.BRIEF and g.hp == 100 and g.chakra == 100.0 and g.subs == 4 and g.locked_enemy == null and g.atk_hit_done, "Reset restores BRIEF, full stats, and clears lock-on/pending attacks")
+	expect(g.phase == g.Phase.BRIEF and g.hp == g.MAX_HP and g.chakra == 100.0 and g.subs == 4 and g.locked_enemy == null and g.atk_hit_done, "Reset restores BRIEF, full stats, and clears lock-on/pending attacks")
 
 	# Attack during the gate run, with no AI movement until first contact.
 	for distance in [1.6, 9.0, 17.5]:
@@ -186,9 +186,9 @@ func run_tests():
 		g.chakra = 35
 		g.strike(true)
 		await step_frames(10)
-		expect(sasuke.hp == 100 and g.chakra == 0 and g.exhausted, "Windup and single chakra cost at %s m" % distance)
+		expect(sasuke.hp == sasuke.max_hp and g.chakra == 0 and g.exhausted, "Windup and single chakra cost at %s m" % distance)
 		await step_frames(66)
-		expect(g.phase == g.Phase.FIGHT and sasuke.hp == 62, "Rasengan connects once at %s m (HP %d)" % [distance, sasuke.hp])
+		expect(g.phase == g.Phase.FIGHT and sasuke.hp == sasuke.max_hp-38, "Rasengan connects once at %s m (HP %d)" % [distance, sasuke.hp])
 	g.reset()
 	g.chakra = 0
 	g.hud_charge_t = 1.5
@@ -202,7 +202,7 @@ func run_tests():
 	expect(not g.exhausted and g.chakra >= 15, "Charging clears exhaustion")
 	g.hero_receive_hit(sasuke, 20, Vector3.BACK, 1.0, false)
 	g.hero_receive_hit(sasuke, 20, Vector3.BACK, 1.0, false)
-	expect(g.hp == 88, "Genin scales damage and protects against overlapping impacts")
+	expect(g.hp == g.MAX_HP-12, "Genin scales damage and protects against overlapping impacts")
 	# Exercise actual physics playback, not just seek() on isolated clips.
 	g.reset()
 	g.hero.position = g.arena + Vector3(10,0,0)

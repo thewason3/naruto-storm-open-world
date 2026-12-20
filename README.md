@@ -1,6 +1,6 @@
 # Naruto Storm · Mundo abierto en Godot 4
 
-**[Jugar la Beta 06.2](https://thewason3.github.io/naruto-storm-open-world/?v=062) · [Código de desarrollo](https://github.com/thewason3/naruto-storm-open-world/tree/konoha-beta-1) · [Descargar proyecto ZIP](https://github.com/thewason3/naruto-storm-open-world/archive/refs/heads/konoha-beta-1.zip) · [Controles](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/CONTROLES.md)**
+**[Jugar la Beta 06.3](https://thewason3.github.io/naruto-storm-open-world/?v=063) · [Código de desarrollo](https://github.com/thewason3/naruto-storm-open-world/tree/konoha-beta-1) · [Descargar proyecto ZIP](https://github.com/thewason3/naruto-storm-open-world/archive/refs/heads/konoha-beta-1.zip) · [Controles](https://github.com/thewason3/naruto-storm-open-world/blob/konoha-beta-1/docs/CONTROLES.md)**
 
 Juego 3D para un jugador, pensado para explorar Konoha, grabar videos y crear retos personalizados en PC. La referencia de combate es la agilidad de Ultimate Ninja Storm. La versión web sirve para probar cada entrega.
 
@@ -9,6 +9,10 @@ Juego 3D para un jugador, pensado para explorar Konoha, grabar videos y crear re
 ![Vista desde las pasarelas de Konoha](https://raw.githubusercontent.com/thewason3/naruto-storm-open-world/konoha-beta-1/docs/tejados04.png)
 
 ## Probar el juego en dos minutos
+
+**Pulsa B para practicar contra Sasuke** desde la aldea o la pantalla de resultado. Puedes repetir el duelo sin hacer la ruta y sin modificar tu récord. [Ver una pelea de prueba](https://thewason3.github.io/naruto-storm-open-world/duelo063.mp4).
+
+Los jutsus están disponibles para probar sin requisito de rango. Usa **7** para invocar dos clones, **8** para el Rasengan gigante y **9** para el Rasenshuriken. Puedes hacer clic en sus iconos durante el combate. Mantén **C** para recuperar chakra. El Katon de Sasuke fija su dirección al comenzar los sellos. Muévete de lado o interrúmpelo. Bloquea con **V** justo antes del impacto para recuperar chakra y abrir una oportunidad de contraataque.
 
 1. Haz clic en la ventana del juego. Muévete con **WASD**, gira con **Q / E** o el ratón y ajusta el zoom con la rueda.
 2. Pulsa **F** junto a Kakashi, cruza los tres aros y enfrenta a Sasuke. Selecciona objetivo con **Tab** o haciendo clic sobre el rival (**Esc** libera el objetivo). Usa **1–6** junto a **WASD** (**1 / Clic Izq.** Combo, **2** Lanzar/Aéreo, **3** Rasengan, **4** Kunai/Shuriken, **5** Impulso Chakra, **6** Sustitución con tronco), **Clic Der.** para bloquear, **X** esquivar y **C** cargar chakra (los atajos clásicos **J / K / L / I / U / V / Z** también siguen activos).
@@ -94,7 +98,7 @@ Utilizar el GLB actual como referencia para remodelar la aldea progresivamente.
 | --- | --- | --- |
 | Chakra | Consumo, recuperación y agotamiento | ✅ Al llegar a cero se bloquean el impulso y los proyectiles hasta recuperar 15 puntos. Mantén C para recargar. |
 | Taijutsu | Combate físico y combos | ✅ Combos terrestres, aéreos, lanzamiento, persecución aérea, derribo y recuperación implementados en la fase 3. |
-| Ninjutsu | Técnicas especiales con coste de chakra | 🟡 Rasengan disponible con impacto sincronizado y partículas. Faltan las demás técnicas y sus condiciones. |
+| Ninjutsu | Técnicas especiales con coste de chakra | 🟡 Rasengan, clones, Rasengan gigante y Rasenshuriken disponibles. Aprendizaje por rango pendiente. |
 | Genjutsu | Ilusiones y alteraciones temporales | ⬜ Pendiente |
 | Sustitución | Usos limitados y recuperación | ✅ 4 troncos recargables con Kawarimi implementados en la fase 3 (**Z**). |
 | Afinidades elementales | Ventajas y desventajas entre elementos | ⬜ Pendiente |
@@ -104,9 +108,9 @@ Utilizar el GLB actual como referencia para remodelar la aldea progresivamente.
 #### Primeras habilidades de Naruto
 
 - [x] Rasengan. **K** consume 35 de chakra, activa la esfera en la mano y aplica impacto sincronizado con derribo y bloqueo por paredes.
-- [ ] Clones de sombra con inteligencia artificial.
-- [ ] Rasengan gigante.
-- [ ] Rasenshuriken.
+- [x] Clones de sombra con inteligencia artificial.
+- [x] Rasengan gigante.
+- [x] Rasenshuriken.
 - [ ] Modo Sabio.
 - [ ] Transformaciones progresivas de Kurama.
 
@@ -211,7 +215,7 @@ Estos retos sirven para orientar el diseño del modo creador. Siguen pendientes 
 | Beta 03 | Movimiento, físicas y cámara | ✅ Entregada. La 03.1 añadió ajustes de postura, rostro y zancada. |
 | Beta 04 | Reconstrucción de Konoha | 🟡 Publicada con los pendientes de la fase 2 |
 | Beta 05 | Combate avanzado (Fase 3 · Betas 05.1 a 05.4) | ✅ Entregada y validada con pruebas automáticas y captura visual |
-| Beta 06 | Jutsus y transformaciones | 🟡 Beta 06.2 entregada. Faltan clones, nuevas técnicas y transformaciones. |
+| Beta 06 | Jutsus y transformaciones | 🟡 Beta 06.3 entregada. Faltan transformaciones y aprendizaje por rango. |
 | Beta 07 | Personajes e inteligencia artificial | ⬜ Pendiente |
 | Beta 08 | Misiones y progresión | ⬜ Pendiente |
 | Beta 09 | Expansión del mundo | ⬜ Pendiente |
@@ -232,7 +236,9 @@ El orden original priorizó el control de Naruto en la Beta 03, la reconstrucci�
 
 ## Primera tarea recomendada para el siguiente agente
 
-**Beta 06.3 · Fase 4 — continuar con los clones de sombra.**
+**Beta 06.4 · Fase 4 — probar el primer estado de transformación.**
+
+La Beta 06.3 incluye el duelo directo con B, 300 PV para Naruto y 360 para Sasuke, bloqueo perfecto, Katon, nuevos jutsus y cámara de combate ajustada. Sasuke encadena dos puñetazos por debajo de la mitad de vida y deja una pausa tras el segundo. Los costes y tiempos están en `JUTSUS` en `game.gd`. Mantener el acceso libre durante las pruebas. Cuando se implemente la progresión, separar el desbloqueo por rango del modo de práctica. El GLB del kart permanece en el repositorio y se excluye de la exportación web mientras no se use.
 
 La **Beta 06.2** corrige la transición congelada de las animaciones de ataque. Godot ajusta las trayectorias de los brazos sobre los clips de Blender con `combat_arms.gd`. Al reproducir un ataque mediante `seek()` y velocidad cero, usa transición de duración cero para evitar que se mantenga la pose anterior. El Rasengan sigue la palma. Tanto Naruto como Sasuke levantan el arma y la sueltan al 60 % de la animación. `tools/check_combat.gd` mide el desplazamiento de los puños durante el juego y comprueba el origen y la identidad del proyectil.
 
@@ -241,9 +247,9 @@ La **Beta 06.2** corrige la transición congelada de las animaciones de ataque. 
 La Beta 06.1 parte de la 05.7. Corrige el clic de ataque y permite iniciar el duelo golpeando a Sasuke durante el recorrido. El Rasengan consume 35 de chakra y hace 38 de daño directo. Se probó a 1,6, 9 y 17,5 m en terreno despejado. El HUD distingue daño, guardia, recuperación y sustitución. Genin es la dificultad inicial y reduce un 40 % el daño recibido antes del redondeo. El Chidori mantiene su dirección inicial y deja una ventana para contraatacar. Se regeneraron ambos GLB animados en Blender.
 
 1. ✅ Agotamiento y sellos de recarga implementados y probados en 06.1.
-2. Implementar los **Clones de Sombra (Kage Bunshin)** de Naruto con IA aliada que ataque y distraiga enemigos, reutilizando `runner.glb`.
-3. Añadir **Rasengan Gigante** y **Rasenshuriken** con costes, enfriamientos y efectos visuales propios, más el primer estado de transformación (**Modo Sabio** o manto de **Kurama**).
-4. Ampliar `tools/check_combat.gd` (o añadir `tools/check_jutsus.gd`) para validar clones aliados y transformaciones. Conservar las pruebas de agotamiento y sellos.
+2. ✅ Dos clones aliados con el modelo de Naruto, flanqueo, distracción y ataques. Desaparecen al recibir un golpe, tras dos ataques o al cabo de siete segundos.
+3. ✅ Rasengan gigante y Rasenshuriken con coste y enfriamiento. Pendiente el primer estado de transformación (Modo Sabio o manto de Kurama).
+4. ✅ Ejecutar `godot4 --headless --fixed-fps 60 -s tools/check_jutsus.gd` además de las pruebas de combate, movimiento y aldea. Ampliar la prueba al incorporar transformaciones.
 
 ## Continuar desde el repositorio
 

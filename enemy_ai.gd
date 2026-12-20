@@ -40,6 +40,8 @@ var sub_cd := 0.0
 
 # Synchronized attack state
 var atk_move := ""
+var fire_cd := 0.0
+var fire_dir := Vector3.ZERO
 var atk_timer := 0.0
 var atk_dur := 0.0
 var atk_hit_at := 0.0
@@ -273,8 +275,9 @@ func _build_overhead_ui():
 
 func reset(diff: int):
 	arms.discard()
+	fire_cd = 0
 	alive = true
-	max_hp = 100 if is_boss else 70
+	max_hp = 360 if is_boss else 115
 	hp = max_hp
 	chakra = 100.0
 	guard_hp = 100.0
@@ -471,7 +474,9 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 		if guard_broken <= 0.0:
 			guard_hp = 60.0
 
-	var to_hero = game.hero.position - body.position
+	fire_cd = maxf(0,fire_cd-dt)
+	var foe = game.clone_target(body)
+	var to_hero = foe.position - body.position
 	var dist = to_hero.length()
 	var flat_to = Vector3(to_hero.x, 0.0, to_hero.z)
 	var flat_dist = flat_to.length()
@@ -516,7 +521,9 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 	if atk_timer > 0.0:
 		atk_timer -= dt
 		var elapsed_atk = atk_dur - atk_timer
-		game.face(body, chidori_dir if atk_move == "chidori" else flat_to)
+		game.face(body, fire_dir if atk_move == "charge" else (chidori_dir if atk_move == "chidori" else flat_to))
+		if atk_move == "charge" and not atk_hit_done and int(elapsed_atk*60)%4 == 0:
+			game.vfx.spawn_burst(body.position+Vector3.UP*1.4+fire_dir*0.3,Color("ff9725"),2,0.95)
 		if atk_move == "chidori" and elapsed_atk < atk_hit_at:
 			if elapsed_atk >= 0.24:
 				move = chidori_dir * minf(19.0, maxf(0.0, flat_to.dot(chidori_dir) - 1.15) / dt)
@@ -524,21 +531,31 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 			move = dir_to * clampf((flat_dist-0.95)/maxf(dt,atk_hit_at-elapsed_atk),0.0,6.5)
 		if not atk_hit_done and elapsed_atk >= atk_hit_at:
 			atk_hit_done = true
-			if atk_is_throw:
+			if atk_move == "charge":
+				game.vfx.fireball(body,fire_dir)
+				game.sfx.play_sfx("rasengan",0.68)
+			elif atk_is_throw:
 				var weapon = arms.release(animator)
-				var aim = game.hero.position + Vector3.UP - weapon.global_position
+				var aim = foe.position + Vector3.UP - weapon.global_position
 				game.vfx.launch(weapon, aim, body, 10, true)
 				game.sfx.play_sfx("kunai", 0.95)
 			else:
 				game.sfx.play_sfx("swing", 0.95)
 				game.pulse(body.position, Color("7cf2ff") if atk_move == "chidori" else Color("ff634f"), atk_reach * 0.72)
 				# Accurate hit check: distance + facing + line-of-sight (no hitting through walls!)
-				if dist < atk_reach and game.has_line_of_sight(body.position + Vector3.UP * 1.0, game.hero.position + Vector3.UP * 1.0):
+				if dist < atk_reach and game.has_line_of_sight(body.position + Vector3.UP * 1.0, foe.position + Vector3.UP * 1.0):
 					var fwd = body.basis.z
 					if fwd.dot(dir_to) > 0.25 or flat_dist < 1.15:
-						game.hero_receive_hit(self, atk_dmg, dir_to, atk_knock, atk_heavy)
+						if foe == game.hero:
+							game.hero_receive_hit(self, atk_dmg, dir_to, atk_knock, atk_heavy)
+						else:
+							foe.life = 0
 		if atk_timer <= 0.0:
 			ai_cd = [1.05, 0.52, 0.22][diff]
+			# Below half health, link the jab to a cross, then leave a larger opening.
+			if is_boss and hp <= max_hp / 2 and guard_broken <= 0:
+				if atk_move == "jab" and flat_dist < 2.1: ai_cd = 0.12
+				if atk_move == "cross": ai_cd += 0.55
 			atk_move = ""
 	elif hurt_t > 0.0 or guard_broken > 0.0:
 		guarding = false
@@ -587,9 +604,11 @@ func step(game, dt: float, has_attack_slot: bool, is_locked: bool):
 			ai_cd = 0.4
 		# Offensive decisions (if this enemy has an attack slot)
 		elif has_attack_slot and ai_cd <= 0.0:
-			var has_los = game.has_line_of_sight(body.position + Vector3.UP * 1.0, game.hero.position + Vector3.UP * 1.0)
+			var has_los = game.has_line_of_sight(body.position + Vector3.UP * 1.0, foe.position + Vector3.UP * 1.0)
 			if flat_dist < 2.55 and has_los:
 				_start_melee(diff)
+			elif is_boss and fire_cd <= 0 and flat_dist >= 6 and flat_dist < 18 and chakra >= 25 and has_los:
+				start_fire(dir_to)
 			elif ranged_decision_cd <= 0 and flat_dist >= 3.2 and flat_dist < 8.5 and chakra >= 30.0 and has_los and randf() < [0.12, 0.28, 0.45][diff]:
 				chidori_dir = dir_to
 				_start_chidori()
@@ -658,6 +677,17 @@ func _start_melee(diff: int):
 	atk_dmg = 18 if atk_heavy else 12
 	atk_reach = 1.75 if atk_heavy else 1.5
 	atk_knock = 7.2 if atk_heavy else 3.2
+
+func start_fire(dir):
+	fire_dir = dir
+	fire_cd = 8.0
+	chakra -= 25
+	atk_move = "charge"
+	atk_dur = 1.28
+	atk_hit_at = 0.82
+	atk_timer = atk_dur
+	atk_is_throw = false
+	atk_hit_done = false
 
 func _start_chidori():
 	chakra = maxf(0.0, chakra - 30.0)
